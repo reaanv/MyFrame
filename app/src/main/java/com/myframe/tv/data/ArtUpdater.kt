@@ -13,7 +13,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Adds new public-domain paintings over Wi-Fi, at most once a day. Source: The Met Open Access API (CC0).
+ * Adds new public-domain paintings over Wi-Fi, at most once a day, and retires the oldest downloaded ones
+ * once [MAX_DOWNLOADED] is reached, so the collection keeps changing without filling the stick.
+ * Favourites are never retired. Source: The Met Open Access API (CC0).
  * Only representational painters from [REPRESENTATIONAL] are considered, so abstract or cubist work is never added.
  * A failed run is not recorded, so it is simply retried on the next check.
  */
@@ -56,10 +58,8 @@ class ArtUpdater(
 
     private suspend fun fetchNew(limit: Int): Int = withContext(Dispatchers.IO) {
         val have = repo.media.everyOfKind(MediaKind.ART)
-        // An 8 GB stick fills up quickly: stop for good once enough paintings have been downloaded (hidden ones count).
-        val room = MAX_DOWNLOADED - have.count { !it.isAsset }
-        if (room <= 0) return@withContext 0
-        val limit = minOf(limit, room)
+        // An 8 GB stick fills up quickly, so downloaded paintings are capped. Instead of stopping at the cap,
+        // the oldest non-favourite ones are retired as new ones arrive (see [retire] below).
         val known = have.mapTo(HashSet()) { it.sourceUrl }
         // The v1.1 search is paged (limit/offset). A different random page each day keeps the additions varied.
         val total = prefs.getInt("total", 0)
@@ -71,6 +71,7 @@ class ArtUpdater(
         var added = 0
         for (id in candidates) {
             if (added >= limit) break
+            // Make room first so a run never pushes the library past its cap, and only once a download is certain.
             val o = runCatching { JSONObject(getText("$BASE/objects/$id")) }.getOrNull() ?: continue
             val artist = o.optString("artistDisplayName")
             val title = o.optString("title")
@@ -79,6 +80,7 @@ class ArtUpdater(
             if (!o.optBoolean("isPublicDomain") || image.isBlank() || url in known) continue
             if (!isRepresentational(artist)) continue
             val stream = runCatching { openImage(image) }.getOrNull() ?: continue
+            retire(room = 1)
             val result = importer.import(stream, "$title.jpg", "art")
             if (result is ImportResult.Added) {
                 repo.media.update(
@@ -91,6 +93,18 @@ class ArtUpdater(
             }
         }
         added
+    }
+
+    /**
+     * Keeps at most [MAX_DOWNLOADED] downloaded paintings by deleting the oldest ones that are not favourites.
+     * [room] is how many new works are about to be added. Bundled works are never touched here.
+     */
+    private suspend fun retire(room: Int) {
+        val downloaded = repo.media.everyOfKind(MediaKind.ART).filter { !it.isAsset }
+        val excess = downloaded.size + room - MAX_DOWNLOADED
+        if (excess <= 0) return
+        val victims = oldestRetirable(downloaded, excess)
+        if (victims.isNotEmpty()) repo.deleteMedia(victims.map { it.id })
     }
 
     private fun getText(url: String): String {
@@ -134,9 +148,9 @@ class ArtUpdater(
         /** European Paintings (department 11), public domain, with an image. */
         const val SEARCH = "https://collectionapi.metmuseum.org/public/collection/v1.1/search?isPublicDomain=true&hasImages=true&departmentId=11&q=painting"
         const val INTERVAL_MS = 24 * 60 * 60 * 1000L
-        const val MAX_PER_RUN = 5
-        /** About 400 MB at the usual 1 to 2 MB per painting. */
-        const val MAX_DOWNLOADED = 300
+        const val MAX_PER_RUN = 8
+        /** About 150 MB at the usual 1 MB per painting; older ones are retired to make room for new arrivals. */
+        const val MAX_DOWNLOADED = 150
         const val CANDIDATES = 200
         const val MAX_IMAGE_BYTES = 25L * 1024 * 1024
 
@@ -148,6 +162,10 @@ class ArtUpdater(
             "Fragonard", "Chardin", "Bruegel", "Leutze", "Thomas Cole", "Hals", "Ruisdael", "Gauguin", "Seurat",
             "Caillebotte", "Whistler", "Eakins", "Sorolla", "Zorn",
         )
+
+        /** The [count] oldest works that may be retired: never a favourite. Oldest means the smallest id. */
+        fun oldestRetirable(downloaded: List<Media>, count: Int): List<Media> =
+            downloaded.filter { !it.favorite }.sortedBy { it.id }.take(count.coerceAtLeast(0))
 
         fun isRepresentational(artist: String): Boolean = REPRESENTATIONAL.any { artist.contains(it, ignoreCase = true) }
     }
