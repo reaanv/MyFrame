@@ -129,6 +129,14 @@ class MediaRepository(
             }
             seedPrefs.edit().putBoolean("artFullScreen14", true).apply()
         }
+        // 1.4.0: downloads from before the reviewed art list were never looked at. Remove them once. Favourites and anything in
+        // a collection stay; so do bundled pieces (those were reviewed). New art now comes only from the reviewed manifest.
+        if (!seedPrefs.getBoolean("wipeUnreviewed14", false)) {
+            val keep = media.inUserAlbums().toHashSet()
+            val victims = media.everyOfKind(MediaKind.ART).filter { !it.isAsset && !it.favorite && it.id !in keep }.map { it.id }
+            if (victims.isNotEmpty()) retireDownloaded(victims)
+            seedPrefs.edit().putBoolean("wipeUnreviewed14", true).apply()
+        }
         // 1.4.0: remove frames and mats from every existing preset once; later user choices are preserved.
         if (!seedPrefs.getBoolean("noFrames14", false)) {
             presets.listAll().forEach { p ->

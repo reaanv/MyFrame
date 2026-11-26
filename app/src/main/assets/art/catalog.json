@@ -1,5 +1,5 @@
 {
-  "version": 141,
+  "version": 142,
   "items": [
     {
       "file": "vangogh_wheat_field_cypresses.jpg",
@@ -112,17 +112,6 @@
       "source": "https://www.metmuseum.org/art/collection/search/438417"
     },
     {
-      "file": "rousseau_the_forest_in_winter_at_sunset.jpg",
-      "title": "The Forest in Winter at Sunset",
-      "artist": "Théodore Rousseau",
-      "date": "ca. 1846–67",
-      "width": 1725,
-      "height": 1080,
-      "credit": "The Metropolitan Museum of Art — Gift of P. A. B. Widener, 1911",
-      "license": "CC0 Public Domain (Met Open Access)",
-      "source": "https://www.metmuseum.org/art/collection/search/438816"
-    },
-    {
       "file": "pissarro_jalais_hill_pontoise.jpg",
       "title": "Jalais Hill, Pontoise",
       "artist": "Camille Pissarro",
@@ -132,17 +121,6 @@
       "credit": "The Metropolitan Museum of Art — Bequest of William Church Osborn, 1951",
       "license": "CC0 Public Domain (Met Open Access)",
       "source": "https://www.metmuseum.org/art/collection/search/437299"
-    },
-    {
-      "file": "douanier_the_repast_of_the_lion.jpg",
-      "title": "The Repast of the Lion",
-      "artist": "Henri Rousseau (le Douanier)",
-      "date": "ca. 1907",
-      "width": 1534,
-      "height": 1080,
-      "credit": "The Metropolitan Museum of Art — Bequest of Sam A. Lewisohn, 1951",
-      "license": "CC0 Public Domain (Met Open Access)",
-      "source": "https://www.metmuseum.org/art/collection/search/438822"
     },
     {
       "file": "ruisdael_wheat_fields.jpg",

@@ -3,6 +3,7 @@ package com.myframe.tv.data
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.StatFs
+import com.myframe.tv.core.AppJson
 import com.myframe.tv.core.MediaKind
 import com.myframe.tv.core.StickLimits
 import android.graphics.BitmapFactory
@@ -11,7 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -33,7 +35,7 @@ enum class UpdateProblem {
         get() = when (this) {
             NO_NETWORK -> "Not connected to Wi-Fi"
             NO_INTERNET -> "Wi-Fi is on, but there is no internet"
-            MUSEUMS_DOWN -> "The museums are not answering"
+            MUSEUMS_DOWN -> "The art list could not be loaded"
             STORAGE_FULL -> "The TV box is out of space"
             ALL_PROTECTED -> "No room for new paintings"
             UNKNOWN -> "New paintings could not be downloaded"
@@ -43,7 +45,7 @@ enum class UpdateProblem {
         get() = when (this) {
             NO_NETWORK -> "The TV box is not connected to a network. Open Wi-Fi settings, choose your home Wi-Fi, then press Retry."
             NO_INTERNET -> "The TV box is on the network but cannot reach the internet. Check that other devices are online, or switch the router off and on again, then press Retry."
-            MUSEUMS_DOWN -> "The museum servers are busy or under maintenance. Nothing is wrong with the TV box. MyFrame tries again by itself every 30 minutes, or press Retry."
+            MUSEUMS_DOWN -> "MyFrame's list of new paintings, or the picture server it points to, is busy or offline. Nothing is wrong with the TV box. MyFrame tries again by itself every 30 minutes, or press Retry."
             STORAGE_FULL -> "There is not enough free space for new paintings. Delete some photos you no longer need, then press Retry."
             ALL_PROTECTED -> "Every downloaded painting is a favourite or in a collection, so none can be swapped for a new one. Remove a few from favourites or collections, then press Retry."
             UNKNOWN -> "Something unexpected went wrong. Press Retry. If it keeps happening, restart the TV box."
@@ -73,6 +75,8 @@ data class ArtCandidate(
     val imageUrl: String,
     /** Year the work was finished, when the museum says; used to keep the collection classical. */
     val endYear: Int?,
+    /** True for works that came from the reviewed manifest: the classical-painter filter does not apply to them. */
+    val reviewed: Boolean = false,
 )
 
 /** A candidate whose details may need one more request. [key] is its page URL, known before that request. */
@@ -104,7 +108,8 @@ class ArtUpdater(
     private val prefs = context.getSharedPreferences("art_updater", Context.MODE_PRIVATE)
     private val gate = kotlinx.coroutines.sync.Mutex()
     private val net = Net()
-    private val sources: List<ArtSource> = listOf(MetSource(prefs), ChicagoSource(prefs), ClevelandSource(prefs))
+    // Reviewed manifest only: nothing unreviewed can arrive. (The open-ended museum queries were removed in 1.4.0.)
+    private val sources: List<ArtSource> = listOf(ManifestSource(context))
 
     private val _status = MutableStateFlow(loadStatus())
     val status: StateFlow<ArtUpdateStatus> = _status
@@ -117,7 +122,7 @@ class ArtUpdater(
     suspend fun runIfDue(now: Long = System.currentTimeMillis(), afterReconnect: Boolean = false): Int {
         if (!enabled()) return 0
         val s = _status.value
-        if (now - s.lastSuccessAt < INTERVAL_MS && s.problem == null) return 0
+        if (now - s.lastSuccessAt < INTERVAL_MS && s.problem == null && !firstSyncPending()) return 0
         if (s.problem != null && !afterReconnect && now - s.lastAttemptAt < RETRY_MS) return 0
         return run(now) ?: 0
     }
@@ -150,9 +155,15 @@ class ArtUpdater(
     private data class Added(val count: Int) : Outcome
     private data class Failure(val problem: UpdateProblem, val detail: String = "") : Outcome
 
+    /** True until one run has succeeded with this version of the app, so an update fills the frame straight away. */
+    private fun firstSyncPending(): Boolean = prefs.getInt("syncedVersion", 0) != com.myframe.tv.BuildConfig.VERSION_CODE
+
     private suspend fun attempt(): Outcome {
         if (!hasNetwork()) return Failure(UpdateProblem.NO_NETWORK)
-        return fetchNew(MAX_PER_RUN)
+        val first = firstSyncPending()
+        val outcome = fetchNew(if (first) FIRST_SYNC_PER_RUN else MAX_PER_RUN)
+        if (first && outcome is Added) prefs.edit().putInt("syncedVersion", com.myframe.tv.BuildConfig.VERSION_CODE).apply()
+        return outcome
     }
 
     private fun hasNetwork(): Boolean {
@@ -169,7 +180,7 @@ class ArtUpdater(
         // us to slow down (HTTP 429/503) is left alone until its wait is over.
         val errors = mutableListOf<Throwable>()
         val ready = sources.filter { blockedUntil(it.name) <= System.currentTimeMillis() }
-        if (ready.isEmpty()) return@withContext Failure(UpdateProblem.MUSEUMS_DOWN, "The museums asked MyFrame to wait before asking again.")
+        if (ready.isEmpty()) return@withContext Failure(UpdateProblem.MUSEUMS_DOWN, "The art server asked MyFrame to wait before asking again.")
         val batches = ready.shuffled().mapNotNull { source ->
             runCatching { source.batch(net, CANDIDATES).map { source.name to it } }
                 .onFailure { errors += it; noteThrottle(source.name, it); android.util.Log.w("MyFrame", "${source.name} unavailable", it) }
@@ -190,7 +201,8 @@ class ArtUpdater(
             if (added >= limit) break
             if (source in throttled || pending.key in known) continue
             val c = runCatching { pending.load() }.onFailure { failed(source, it) }.getOrNull() ?: continue
-            if (c.imageUrl.isBlank() || c.pageUrl in known || !isClassic(c.artist, c.endYear)) continue
+            if (c.imageUrl.isBlank() || c.pageUrl in known || !ContentGuard.allowed(c.title, c.artist)) continue
+            if (!c.reviewed && !isClassic(c.artist, c.endYear)) continue
             known += c.pageUrl
             // Open the picture first. Nothing is retired until a healthy image is actually in hand, so a refused
             // connection, an HTTP error or a bad image never shrinks the library.
@@ -429,7 +441,6 @@ class ArtUpdater(
             }
         }
 
-        fun json(url: String, headers: Map<String, String> = emptyMap()) = JSONObject(text(url, headers))
     }
 
     companion object {
@@ -437,11 +448,13 @@ class ArtUpdater(
 
         /** Extra free space [makeRoom] aims for above [LOW_SPACE_BYTES], so one large painting cannot hit the reserve. */
         const val HEADROOM_BYTES = 64L * 1024 * 1024
-        const val USER_AGENT = "MyFrame/1.3 (TV art frame)"
+        const val USER_AGENT = "MyFrame/1.4 (Android TV art frame; github.com/reaanv/MyFrame)"
         const val INTERVAL_MS = 24 * 60 * 60 * 1000L
         /** After a failure, the next automatic attempt waits this long (or until the network comes back). */
         const val RETRY_MS = 30 * 60 * 1000L
         const val MAX_PER_RUN = 30
+        /** The first run after an install or update takes more, so the frame fills now rather than over days. */
+        const val FIRST_SYNC_PER_RUN = 150
         /** About 1 GB at roughly 1 MB per painting. Fewer are kept when free space runs low (see [LOW_SPACE_BYTES]). */
         const val MAX_DOWNLOADED = 1000
         /** Below this much free space, each new painting replaces an old one instead of adding to the total. */
@@ -507,98 +520,90 @@ class ArtUpdater(
     }
 }
 
-/** org.json turns JSON null into the text "null"; this returns "" instead. */
-private fun JSONObject.str(key: String): String = optString(key).takeIf { it != "null" }.orEmpty()
+/** Words that never belong on this TV, checked on title and artist even for reviewed work (a second net). */
+object ContentGuard {
+    private val blocked = Regex(
+        "(nude|naked|erotic|sexual|odalisque|bather|bathing|venus|bacchan|maenad|satyr|reclining|brothel|harem|topless|breast|genital|" +
+            "corpse|murder|massacre|behead|decapitat|tortur|crucifi|execution|gore|battle|\\bwar\\b|siege|skull|suicide|rape|martyr|" +
+            "portrait|self-portrait|sketch|drawing|study for|bust of|madonna|virgin|saint |christ)", RegexOption.IGNORE_CASE)
 
-/** The Met's European Paintings department (CC0). Details need one request per work. */
-private class MetSource(private val prefs: android.content.SharedPreferences) : ArtSource {
-    override val name = "The Met"
+    fun allowed(vararg parts: String): Boolean = parts.none { blocked.containsMatchIn(it) }
+}
+
+/** One entry of art-manifest.json: a reviewed, public-domain or CC0 picture. */
+data class ManifestItem(
+    val id: String, val title: String, val artist: String, val year: String, val source: String, val licence: String,
+    val credit: String, val url: String, val width: Int, val height: Int, val kind: String,
+)
+
+/** Reads art-manifest.json. Anything malformed, empty or unsafe yields fewer (or no) items, never an exception. */
+object ManifestParser {
+    val KINDS = setOf("abstract", "pattern", "landscape")
+    private val LICENCE = Regex("^(cc0|public domain|pd)\\b", RegexOption.IGNORE_CASE)
+    private val KEY_PARAM = Regex("[?&](key|apikey|api_key|wskey|token|access_token|secret)=", RegexOption.IGNORE_CASE)
+
+    fun parse(text: String): List<ManifestItem> {
+        val array = try {
+            AppJson.parseToJsonElement(text).jsonObject["items"]?.jsonArray
+        } catch (e: Exception) {
+            null
+        } ?: return emptyList()
+        val seen = HashSet<String>()
+        val out = ArrayList<ManifestItem>()
+        for (el in array) {
+            val o = (el as? kotlinx.serialization.json.JsonObject) ?: continue
+            fun str(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty().trim()
+            fun num(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
+            val item = ManifestItem(
+                id = str("id"), title = str("title"), artist = str("artist"), year = str("year"), source = str("source"),
+                licence = str("licence"), credit = str("credit"), url = str("url"), width = num("width"), height = num("height"),
+                kind = str("kind"),
+            )
+            val ok = item.id.isNotBlank() && item.title.isNotBlank() && item.source.isNotBlank() &&
+                item.url.startsWith("https://") && !KEY_PARAM.containsMatchIn(item.url) &&
+                item.kind in KINDS && LICENCE.containsMatchIn(item.licence) && item.width > 0 && item.height > 0
+            if (ok && seen.add(item.source + ":" + item.id)) out += item
+        }
+        return out
+    }
+}
+
+/**
+ * The reviewed art list, served as a static file from the MyFrame site. A copy placed in the app's inbox folder
+ * (Android/data/com.myframe.tv/files/inbox/art-manifest.json) is read as well, for offline use with adb.
+ * If neither can be read the update fails with a plain reason; an empty or malformed list adds nothing and removes nothing.
+ */
+class ManifestSource(private val context: android.content.Context) : ArtSource {
+    override val name = "MyFrame art list"
+
     override fun batch(net: ArtUpdater.Net, size: Int): List<Pending> {
-        val total = prefs.getInt("total", 0)
-        val offset = if (total > size) kotlin.random.Random.nextInt(total - size) else 0
-        val page = net.json("$SEARCH&limit=$size&offset=$offset")
-        prefs.edit().putInt("total", page.optInt("total")).apply()
-        val ids = page.optJSONArray("objectIDs") ?: return emptyList()
-        return (0 until ids.length()).map { ids.getLong(it) }.shuffled().map { id ->
-            Pending("https://www.metmuseum.org/art/collection/search/$id") {
-                val o = net.json("$BASE/objects/$id")
-                if (!o.optBoolean("isPublicDomain")) return@Pending null
-                ArtCandidate(
-                    title = o.str("title"), artist = o.str("artistDisplayName"), date = o.str("objectDate"),
-                    credit = o.str("creditLine"), pageUrl = o.str("objectURL").ifBlank { "https://www.metmuseum.org/art/collection/search/$id" },
-                    imageUrl = o.str("primaryImage"), endYear = o.optInt("objectEndDate", 0).takeIf { it != 0 },
-                )
-            }
+        val items = ArrayList<ManifestItem>()
+        var remoteError: Throwable? = null
+        try {
+            items += ManifestParser.parse(net.text(MANIFEST_URL))
+        } catch (e: Exception) {
+            remoteError = e
+        }
+        val local = java.io.File(context.getExternalFilesDir("inbox"), "art-manifest.json")
+        if (local.isFile && local.length() in 1..MAX_LOCAL_BYTES) {
+            items += runCatching { ManifestParser.parse(local.readText()) }.getOrDefault(emptyList())
+        }
+        if (items.isEmpty() && remoteError != null) throw remoteError
+        return items.distinctBy { it.source + ":" + it.id }.shuffled().map { it.toPending() }
+    }
+
+    private fun ManifestItem.toPending(): Pending {
+        val key = "manifest:$source:$id"
+        return Pending(key) {
+            ArtCandidate(
+                title = title, artist = artist, date = year, credit = credit.ifBlank { "$source, $licence" },
+                pageUrl = key, imageUrl = url, endYear = null, reviewed = true,
+            )
         }
     }
 
     companion object {
-        const val BASE = "https://collectionapi.metmuseum.org/public/collection/v1"
-        /** European Paintings (department 11), public domain, with an image. */
-        const val SEARCH = "https://collectionapi.metmuseum.org/public/collection/v1.1/search?isPublicDomain=true&hasImages=true&departmentId=11&q=painting"
-    }
-}
-
-/** Art Institute of Chicago: public-domain paintings (CC0 data, IIIF images). */
-private class ChicagoSource(private val prefs: android.content.SharedPreferences) : ArtSource {
-    override val name = "Art Institute of Chicago"
-    override fun batch(net: ArtUpdater.Net, size: Int): List<Pending> {
-        // The search API pages at most 10,000 results deep.
-        val pages = prefs.getInt("aicPages", 1).coerceIn(1, 10_000 / size)
-        val page = kotlin.random.Random.nextInt(pages) + 1
-        val res = net.json("$SEARCH&limit=$size&page=$page", HEADERS)
-        prefs.edit().putInt("aicPages", res.optJSONObject("pagination")?.optInt("total_pages", 1) ?: 1).apply()
-        val data = res.optJSONArray("data") ?: return emptyList()
-        return (0 until data.length()).mapNotNull { i ->
-            val o = data.getJSONObject(i)
-            val imageId = o.optString("image_id").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
-            val pageUrl = "https://www.artic.edu/artworks/${o.optLong("id")}"
-            val c = ArtCandidate(
-                title = o.str("title"), artist = o.str("artist_title"),
-                date = o.str("date_display"), credit = "Art Institute of Chicago. " + o.str("credit_line"),
-                pageUrl = pageUrl, imageUrl = "https://www.artic.edu/iiif/2/$imageId/full/1686,/0/default.jpg",
-                endYear = o.optInt("date_end", 0).takeIf { it != 0 },
-            )
-            Pending(pageUrl) { c }
-        }.shuffled()
-    }
-
-    companion object {
-        private val HEADERS = mapOf("AIC-User-Agent" to ArtUpdater.USER_AGENT)
-        const val SEARCH = "https://api.artic.edu/api/v1/artworks/search" +
-            "?query%5Bbool%5D%5Bmust%5D%5B0%5D%5Bterm%5D%5Bis_public_domain%5D=true" +
-            "&query%5Bbool%5D%5Bmust%5D%5B1%5D%5Bterm%5D%5Bartwork_type_title.keyword%5D=Painting" +
-            "&fields=id,title,artist_title,date_display,date_end,credit_line,image_id"
-    }
-}
-
-/** Cleveland Museum of Art Open Access: CC0 paintings with print-size images. */
-private class ClevelandSource(private val prefs: android.content.SharedPreferences) : ArtSource {
-    override val name = "Cleveland Museum of Art"
-    override fun batch(net: ArtUpdater.Net, size: Int): List<Pending> {
-        val total = prefs.getInt("cmaTotal", 0)
-        val skip = if (total > size) kotlin.random.Random.nextInt(total - size) else 0
-        val res = net.json("$SEARCH&limit=$size&skip=$skip")
-        prefs.edit().putInt("cmaTotal", res.optJSONObject("info")?.optInt("total", 0) ?: 0).apply()
-        val data = res.optJSONArray("data") ?: return emptyList()
-        return (0 until data.length()).mapNotNull { i ->
-            val o = data.getJSONObject(i)
-            val images = o.optJSONObject("images")
-            val image = images?.optJSONObject("print")?.optString("url").orEmpty()
-                .ifBlank { images?.optJSONObject("web")?.optString("url").orEmpty() }
-            if (image.isBlank()) return@mapNotNull null
-            val creator = o.optJSONArray("creators")?.optJSONObject(0)?.str("description").orEmpty()
-            val pageUrl = o.str("url").ifBlank { return@mapNotNull null }
-            val c = ArtCandidate(
-                title = o.str("title"), artist = creator.substringBefore(" ("),
-                date = o.str("creation_date"), credit = "Cleveland Museum of Art. " + o.str("credit_line"),
-                pageUrl = pageUrl, imageUrl = image, endYear = o.optInt("creation_date_latest", 0).takeIf { it != 0 },
-            )
-            Pending(pageUrl) { c }
-        }.shuffled()
-    }
-
-    companion object {
-        const val SEARCH = "https://openaccess-api.clevelandart.org/api/artworks/?cc0&has_image=1&type=Painting"
+        const val MANIFEST_URL = "https://myframe-seven.vercel.app/art-manifest.json"
+        private const val MAX_LOCAL_BYTES = 5L * 1024 * 1024
     }
 }
