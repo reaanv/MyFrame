@@ -43,12 +43,26 @@ class MyFrameApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = Graph(this)
-        // New public-domain paintings arrive over Wi-Fi. Checked every 6 hours; the updater itself runs at most once a day.
+        // New public-domain paintings arrive over Wi-Fi. Checked every 30 minutes: the updater itself runs once a day
+        // after a success, and retries 30 minutes after a failure.
         graph.scope.launch {
             while (true) {
                 runCatching { graph.artUpdater.runIfDue() }
-                kotlinx.coroutines.delay(6 * 60 * 60 * 1000L)
+                kotlinx.coroutines.delay(30 * 60 * 1000L)
             }
+        }
+        // When the box (re)connects to a network, a failed update is retried straight away instead of waiting.
+        runCatching {
+            getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        graph.scope.launch {
+                            kotlinx.coroutines.delay(10_000) // let DNS and the connection settle first
+                            runCatching { graph.artUpdater.runIfDue(afterReconnect = true) }
+                        }
+                    }
+                },
+            )
         }
     }
 

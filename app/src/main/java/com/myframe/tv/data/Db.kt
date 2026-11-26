@@ -135,6 +135,21 @@ interface MediaDao {
     @Query("DELETE FROM media WHERE id IN (:ids)")
     suspend fun delete(ids: List<Long>)
 
+    /**
+     * Retires in one statement: a work favourited or placed in any collection (My Selection included) a moment ago
+     * survives, because both checks run at deletion time rather than against an earlier snapshot.
+     */
+    @Query("DELETE FROM media WHERE id IN (:ids) AND favorite = 0 AND id NOT IN (SELECT mediaId FROM album_items)")
+    suspend fun deleteIfRetirable(ids: List<Long>)
+
+    /** Works the user placed in any collection, My Selection included. These are never retired automatically. */
+    @Query("SELECT DISTINCT mediaId FROM album_items")
+    suspend fun inUserAlbums(): List<Long>
+
+    /** How many rows use this file. Files are named by content hash, so a new import can reuse a retired path. */
+    @Query("SELECT COUNT(*) FROM media WHERE uri = :uri")
+    suspend fun countByUri(uri: String): Int
+
     @Query("UPDATE media SET favorite = :fav WHERE id = :id")
     suspend fun setFavorite(id: Long, fav: Boolean)
 

@@ -107,8 +107,9 @@ fun HomeScreen() {
     var appsCheck by remember { mutableIntStateOf(0) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { appsCheck++; onPauseOrDispose { } }
     val hasYouTube = remember(appsCheck) { Apps.youTubeInstalled(context) }
-    val hasSpotify = remember(appsCheck) { Apps.spotifyInstalled(context) }
+    val hasAppleMusic = remember(appsCheck) { Apps.appleMusicInstalled(context) }
     val hasYtMusic = remember(appsCheck) { Apps.youTubeMusicInstalled(context) }
+    val hasYtMusicApp = remember(appsCheck) { Apps.youTubeMusicAppInstalled(context) }
     val getIt = "Not installed. Press OK to get it from the Play Store."
     val featured = remember(art.size) { art.randomOrNull() }
     val time by produceState("") {
@@ -126,10 +127,10 @@ fun HomeScreen() {
         Tile("youtube", "YouTube", if (hasYouTube) "Opens the YouTube app installed on this TV." else getIt, Glyph.PLAY) {
             if (!Apps.launchYouTube(context)) missing = Apps.YOUTUBE_STORE
         },
-        Tile("spotify", "Spotify", if (hasSpotify) "Start music, then press Home to return to your pictures. Background playback depends on Spotify and the TV." else getIt, Glyph.NOTE) {
-            if (!Apps.launchSpotify(context)) missing = Apps.SPOTIFY_STORE
+        Tile("applemusic", "Apple Music", if (hasAppleMusic) "Opens Sala Sound. Press Home to return to your pictures." else "Not installed. Press OK to get Sala Sound from the Play Store.", Glyph.NOTE) {
+            if (!Apps.launchAppleMusic(context)) missing = Apps.APPLE_MUSIC_STORE
         },
-        Tile("ytmusic", "YouTube Music", if (hasYtMusic) "Opens YouTube Music, or YouTube's Music menu. TV playback may stop when you return to art." else "YouTube Music runs inside the YouTube app on TV. YouTube is not installed. Press OK to get it from the Play Store.", Glyph.NOTE, "YT Music") {
+        Tile("ytmusic", "YouTube Music", if (hasYtMusicApp) "Opens the YouTube Music app. Press Home to return to your pictures." else if (hasYtMusic) "Opens YouTube's Music menu. TV playback may stop when you return to art." else "YouTube Music runs inside the YouTube app on TV. YouTube is not installed. Press OK to get it from the Play Store.", Glyph.NOTE, "YT Music") {
             // On TV, YouTube Music is reached through YouTube when it has no app of its own.
             if (!Apps.launchYouTubeMusic(context)) missing = Apps.Missing("YouTube (needed for YouTube Music)", Apps.YOUTUBE_STORE.storePackage)
         },
@@ -163,6 +164,8 @@ fun HomeScreen() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GlyphIcon(Glyph.FRAME, p.accent, Modifier.size(22.dp))
                 Txt("MyFrame", Type.heading, Modifier.padding(start = 10.dp).weight(1f))
+                // Only shown while new paintings cannot be downloaded; OK explains why and offers the fix.
+                ArtUpdateBanner(Modifier.padding(end = 18.dp))
                 Txt(time, Type.heading, color = p.muted)
             }
             Spacer(Modifier.weight(1f))

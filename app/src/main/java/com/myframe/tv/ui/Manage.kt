@@ -277,7 +277,6 @@ fun SettingsScreen() {
     val storage by produceState<StorageInfo?>(null, storageTick) { value = graph.repo.storage() }
     var homeEnabled by remember { mutableStateOf(HomeRole.isEnabled(context)) }
     var note by remember { mutableStateOf<String?>(null) }
-    var artBusy by remember { mutableStateOf(false) }
     val art = presets.firstOrNull { it.builtin == MediaRepository.BUILTIN_ART }
     val photos = presets.firstOrNull { it.builtin == MediaRepository.BUILTIN_PHOTOS }
     val mixed = presets.filter { it.builtin.isEmpty() && it.name != COLLECTION_PLAYER }
@@ -320,22 +319,8 @@ fun SettingsScreen() {
                     }
                 }
                 "Media" -> {
-                    ToggleRow("New paintings over Wi-Fi", settings.artUpdates, { v -> graph.settings.update { it.copy(artUpdates = v) } }, subtitle = "Once a day MyFrame adds up to five public-domain paintings from The Metropolitan Museum of Art. Classic painters only, no abstract art.")
-                    SettingRow("Get new paintings now", if (artBusy) "Looking…" else "Start", {
-                        if (!artBusy) {
-                            artBusy = true
-                            scope.launch {
-                                val n = graph.artUpdater.runNow()
-                                note = when {
-                                    n == null -> "The museum could not be reached. Check the Wi-Fi and try again."
-                                    n == 0 -> "No new paintings this time. Try again later."
-                                    else -> "$n new paintings added to Art Mode."
-                                }
-                                artBusy = false
-                                storageTick++
-                            }
-                        }
-                    }, subtitle = "This can take a minute.")
+                    ToggleRow("New paintings over Wi-Fi", settings.artUpdates, { v -> graph.settings.update { it.copy(artUpdates = v) } }, subtitle = "Once a day MyFrame adds up to ${com.myframe.tv.data.ArtUpdater.MAX_PER_RUN} public-domain paintings from The Met, the Art Institute of Chicago and the Cleveland Museum of Art, keeping up to ${com.myframe.tv.data.ArtUpdater.MAX_DOWNLOADED}. Classic painters only, no abstract art.")
+                    if (settings.artUpdates) ArtUpdateSettings()
                     storage?.let { s ->
                         Txt("${s.photos} photographs using ${mb(s.photoBytes)} · ${s.art} artworks · ${mb(s.freeBytes)} free of ${mb(s.totalBytes)}", Type.body, Modifier.padding(bottom = 6.dp), color = p.muted)
                     }
@@ -390,7 +375,7 @@ fun SettingsScreen() {
                     SettingRow("Sound output", "Open", {
                         runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                             .onFailure { note = "This TV has no sound settings screen to open." }
-                    }, subtitle = "Choose where Spotify and YouTube Music play: TV speakers, Bluetooth speaker or headphones.")
+                    }, subtitle = "Choose where Apple Music and YouTube Music play: TV speakers, Bluetooth speaker or headphones.")
                 }
                 "About" -> {
                     val memInfo = remember { ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) } }

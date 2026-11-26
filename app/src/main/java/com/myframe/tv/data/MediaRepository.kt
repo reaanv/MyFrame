@@ -70,6 +70,21 @@ class MediaRepository(
     val albums: AlbumDao = db.albums()
     val presets: PresetDao = db.presets()
 
+    /** Counts automatic retirements, so a running slideshow can rebuild its playlist when works disappear. */
+    val retirements = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /**
+     * One lock for every change to stored picture files. Files are named by content hash, so an import and a
+     * deletion can target the same path; holding this lock makes "check, write or delete, update rows" atomic.
+     */
+    val storageGate = Mutex()
+
+    /** Deletes [m]'s file unless another row still uses it. Call only while holding [storageGate]. */
+    private suspend fun deleteFileIfUnused(m: Media) {
+        images.forget(m)
+        if (media.countByUri(m.uri) == 0) runCatching { File(m.uri).delete() }
+    }
+
     /** Idempotent first-run setup: bundled artwork, the built-in modes and the sample presets. */
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
         seedArt()
@@ -101,6 +116,19 @@ class MediaRepository(
 
     private suspend fun seedDefaults() {
         val now = System.currentTimeMillis()
+        // 1.3.0: Art Mode fills the whole screen with no frame. Applied once to existing installs, after which the user's own choice wins.
+        val seedPrefs = context.getSharedPreferences("seed", Context.MODE_PRIVATE)
+        if (!seedPrefs.getBoolean("artFullScreen14", false)) {
+            // 1.4.0: every preset that shows only paintings is full-screen with no frame, blurred backdrop at the edges.
+            // Mixed and photo presets keep their own frames. Applied once; afterwards the user's own choice wins.
+            presets.listAll().forEach { p ->
+                val c = p.config
+                if (c.sources.isNotEmpty() && c.sources.all { it.type == SourceType.ALL_ART }) {
+                    presets.update(p.with(c.copy(scaleMode = ScaleMode.FILL, frame = FrameConfig.of(FrameStyle.BORDERLESS), blurBackground = true)))
+                }
+            }
+            seedPrefs.edit().putBoolean("artFullScreen14", true).apply()
+        }
         if (albums.bySystem(SELECTION) == null) {
             albums.insert(Album(name = "My Selection", systemKey = SELECTION, sortOrder = -1, createdAt = now))
         }
@@ -110,7 +138,7 @@ class MediaRepository(
         fun preset(name: String, order: Int, config: PlaybackConfig, builtin: String = "") =
             Preset(name = name, builtin = builtin, sortOrder = order, configJson = AppJson.encodeToString(PlaybackConfig.serializer(), config))
 
-        presets.insert(preset("Art Mode", 0, PlaybackConfig(sources = listOf(Source(SourceType.ALL_ART)), durationSec = 120, frame = FrameConfig.of(FrameStyle.MUSEUM_MOUNT)), BUILTIN_ART))
+        presets.insert(preset("Art Mode", 0, PlaybackConfig(sources = listOf(Source(SourceType.ALL_ART)), durationSec = 120, scaleMode = ScaleMode.FILL, blurBackground = true, frame = FrameConfig.of(FrameStyle.BORDERLESS)), BUILTIN_ART))
         presets.insert(preset("My Photos", 1, PlaybackConfig(sources = listOf(Source(SourceType.ALL_PHOTOS)), durationSec = 20, frame = FrameConfig.of(FrameStyle.CLASSIC_WHITE)), BUILTIN_PHOTOS))
         presets.insert(preset("Living Room Art", 10, PlaybackConfig(sources = listOf(Source(SourceType.ALL_ART)), order = PlayOrder.SHUFFLE, durationSec = 600, showMetadata = true, frame = FrameConfig.of(FrameStyle.WALNUT))))
         presets.insert(preset("Family Memories", 11, PlaybackConfig(sources = listOf(Source(SourceType.COLLECTION, family), Source(SourceType.FAV_PHOTOS)), durationSec = 15, kenBurns = true, frame = FrameConfig.of(FrameStyle.WARM_OAK))))
@@ -132,16 +160,30 @@ class MediaRepository(
     }
 
     /** Removes imported photos from storage. Bundled artwork cannot be deleted, only hidden. */
-    suspend fun deleteMedia(ids: List<Long>) = withContext(Dispatchers.IO) {
+    suspend fun deleteMedia(ids: List<Long>) = storageGate.withLock { withContext(Dispatchers.IO) {
         val items = media.byIds(ids)
         val removable = items.filter { !it.isAsset }
-        removable.forEach {
-            images.forget(it)
-            runCatching { File(it.uri).delete() }
-        }
         media.delete(removable.map { it.id })
+        removable.forEach { deleteFileIfUnused(it) }
         items.filter { it.isAsset }.forEach { media.setHidden(it.id, true) }
-    }
+    } }
+
+    /**
+     * Removes downloaded works unless they were favourited in the meantime (the check is part of the delete
+     * statement). Files are cleaned up only for rows that were really removed. Returns those rows.
+     */
+    suspend fun retireDownloaded(ids: List<Long>): List<Media> = storageGate.withLock { withContext(Dispatchers.IO) {
+        val rows = media.byIds(ids).filter { !it.isAsset }
+        if (rows.isEmpty()) return@withContext emptyList()
+        // Favourite and collection checks are part of the DELETE itself, so a late change by the user still wins.
+        media.deleteIfRetirable(rows.map { it.id })
+        val stillThere = media.byIds(rows.map { it.id }).mapTo(HashSet()) { it.id }
+        val removed = rows.filter { it.id !in stillThere }
+        // Under storageGate no import can claim the same hash-named path between the row delete and this cleanup.
+        removed.forEach { deleteFileIfUnused(it) }
+        if (removed.isNotEmpty()) retirements.value += 1
+        removed
+    } }
 
     suspend fun storage(): StorageInfo = withContext(Dispatchers.IO) {
         val stat = StatFs(context.filesDir.path)
@@ -176,10 +218,9 @@ class MediaImporter(
 ) {
     private val mediaDir = File(context.filesDir, "media")
     private val tmpDir = File(context.cacheDir, "import")
-    private val importGate = Mutex()
-
     suspend fun import(input: InputStream, displayName: String, origin: String, albumId: Long = 0): ImportResult =
-        importGate.withLock { withContext(Dispatchers.IO) {
+        // Shared with deletion and retirement (see MediaRepository.storageGate): same hash, same file path.
+        repo.storageGate.withLock { withContext(Dispatchers.IO) {
             tmpDir.mkdirs()
             val tmp = File.createTempFile("import", ".tmp", tmpDir)
             try {
@@ -224,23 +265,34 @@ class MediaImporter(
         val takenAt = exif?.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)?.let { parseExifDate(it) } ?: 0L
 
         mediaDir.mkdirs()
-        val dest: File
+        val optimized = settings.value.optimizeImports && max(bounds.outWidth, bounds.outHeight) > MAX_EDGE
+        val dest = File(mediaDir, if (optimized) "$sha.jpg" else "$sha.$ext")
         val w: Int
         val h: Int
-        if (settings.value.optimizeImports && max(bounds.outWidth, bounds.outHeight) > MAX_EDGE) {
-            // A 1080p screen never needs more; this turns a 6 MB phone photo into well under 1 MB.
-            val bmp = ImageStore.decode({ tmp.inputStream() }, MAX_EDGE, MAX_EDGE, cover = false)
-                ?: return ImportResult.Rejected(ImportResult.Reason.CORRUPT)
-            dest = File(mediaDir, "$sha.jpg")
-            dest.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
-            w = bmp.width
-            h = bmp.height
-        } else {
-            dest = File(mediaDir, "$sha.$ext")
-            tmp.copyTo(dest, overwrite = true)
-            val swapped = orientation in ROTATED
-            w = if (swapped) bounds.outHeight else bounds.outWidth
-            h = if (swapped) bounds.outWidth else bounds.outHeight
+        try {
+            if (optimized) {
+                // A 1080p screen never needs more; this turns a 6 MB phone photo into well under 1 MB.
+                val bmp = ImageStore.decode({ tmp.inputStream() }, MAX_EDGE, MAX_EDGE, cover = false)
+                    ?: return ImportResult.Rejected(ImportResult.Reason.CORRUPT)
+                // Encode in memory first: the re-encoded JPEG can be larger than the original, and its real size
+                // is checked against the reserve BEFORE any byte reaches storage.
+                val encoded = java.io.ByteArrayOutputStream().also {
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it)
+                }.toByteArray()
+                w = bmp.width
+                h = bmp.height
+                if (freeBytes() < encoded.size + RESERVE_BYTES) return ImportResult.Rejected(ImportResult.Reason.NO_SPACE)
+                dest.writeBytes(encoded)
+            } else {
+                // Move the verified temp file into place: no second copy, so no extra space is needed.
+                if (!tmp.renameTo(dest)) tmp.copyTo(dest, overwrite = true)
+                val swapped = orientation in ROTATED
+                w = if (swapped) bounds.outHeight else bounds.outWidth
+                h = if (swapped) bounds.outWidth else bounds.outHeight
+            }
+        } catch (e: IOException) {
+            dest.delete()
+            return ImportResult.Rejected(ImportResult.Reason.IO, e.message ?: "")
         }
         val name = cleanName(rawName)
         val item = Media(
@@ -248,8 +300,14 @@ class MediaImporter(
             width = w, height = h, takenAt = takenAt, addedAt = System.currentTimeMillis(), sha256 = sha,
             sizeBytes = dest.length(), origin = origin, fileName = name,
         )
-        val id = repo.media.insert(item)
+        val id = try {
+            repo.media.insert(item)
+        } catch (e: Exception) {
+            dest.delete()
+            return ImportResult.Rejected(ImportResult.Reason.IO, e.message ?: "")
+        }
         if (id == -1L) {
+            // Another import of the same picture won the race. Keep its file; ours is the same bytes under the same name.
             val existing = repo.media.bySha(sha) ?: return ImportResult.Rejected(ImportResult.Reason.IO)
             if (albumId > 0) repo.albums.addItems(albumId, listOf(existing.id))
             return ImportResult.Duplicate(existing)

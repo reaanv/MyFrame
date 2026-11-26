@@ -61,6 +61,21 @@ object Apps {
     data class Missing(val name: String, val storePackage: String)
 
     val SPOTIFY_STORE = Missing("Spotify", "com.spotify.tv.android")
+
+    /**
+     * Apple Music has no Android TV app. Sala Sound (Play Store, `com.josuar.applesoundplayer`) is the Apple Music
+     * player chosen for this TV. MyFrame only opens it; sign-in and playback stay inside that app.
+     */
+    private val APPLE_MUSIC = listOf("com.josuar.applesoundplayer")
+
+    fun appleMusicInstalled(context: Context) = isInstalled(context, APPLE_MUSIC)
+
+    /** Opens Sala Sound. MyFrame never touches its account or audio. */
+    fun launchAppleMusic(context: Context): Boolean = APPLE_MUSIC.any { launch(context, it) }
+    val APPLE_MUSIC_STORE = Missing("Sala Sound (Apple Music)", "com.josuar.applesoundplayer")
+
+    /** True when the real YouTube Music app is installed (not just YouTube, which is the fallback). */
+    fun youTubeMusicAppInstalled(context: Context) = isInstalled(context, YOUTUBE_MUSIC)
     val YOUTUBE_STORE = Missing("YouTube", "com.google.android.youtube.tv")
 
     /** Same lookup as [launch]: a TV-only app may have a Leanback entry and no phone-style launcher entry. */
@@ -97,11 +112,19 @@ object Apps {
 
     fun launchYouTubeMusic(context: Context): Boolean {
         if (YOUTUBE_MUSIC.any { launch(context, it) }) return true
-        // On Android TV the Music launcher is optional: Google's supported fallback
-        // is the Music section in the full YouTube app. Do not send users to a phone APK.
+        // Without the YouTube Music app, Google's supported fallback on TV is the Music section in YouTube.
         if (!launchYouTube(context)) return false
         android.widget.Toast.makeText(context, "In YouTube, choose Music from the left menu.", android.widget.Toast.LENGTH_LONG).show()
         return true
+    }
+
+    /** Opens Android's Wi-Fi screen so the box can be connected to the home network. Falls back to main Settings. */
+    fun openWifiSettings(context: Context): Boolean {
+        // Android TV's Settings app handles WIFI_SETTINGS on most boxes; otherwise the network page or main Settings.
+        val tries = listOf(android.provider.Settings.ACTION_WIFI_SETTINGS, "android.settings.NETWORK_SETTINGS", android.provider.Settings.ACTION_SETTINGS)
+        return tries.any { action ->
+            runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        }
     }
 
     /**
