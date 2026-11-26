@@ -72,7 +72,7 @@ device is needed if YouTube Music stops when you leave YouTube and simultaneous 
 
 ## Space and speed
 
-- Use the release APK; it bundles 22 paintings and works offline after photo import.
+- Use the release APK; it bundles 128 paintings and works offline after photo import.
 - New photos are optimised to a 1920-pixel long edge by default. Existing phone originals are untouched.
 - Full-picture cache is capped at 24 MB and thumbnails at 8 MB; display decodes have a Full HD pixel budget.
 - Imports stop before using the last 1 GB of storage. The 8 GB label includes Android, so usable space is less.

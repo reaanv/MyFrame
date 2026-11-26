@@ -20,12 +20,12 @@ Android and it does not flash firmware. It has no ads, no account and no subscri
 
 ## Features
 
-- **Art Mode.** 22 bundled public-domain paintings from The Met, shown in realistic frames and mounts.
-  More paintings can arrive over Wi-Fi, a few per day.
+- **Art Mode.** 128 bundled public-domain paintings from The Met, shown in realistic frames and mounts.
+  Up to 8 new ones arrive over Wi-Fi each day while the oldest downloaded ones (never favourites) retire.
 - **My Photos.** Your own pictures: a single photo, a hand-picked set, albums, favourites, or a slideshow.
 - **Mixed.** Paintings and photos together, saved as editable presets.
 - **Phone upload.** Scan a QR code on the TV, enter the PIN, and send photos from a phone over home Wi-Fi.
-- **Music and apps.** Tiles open the installed YouTube, Spotify and YouTube Music apps, and an All Apps list.
+- **Music and apps.** Tiles open the installed YouTube, Apple Music (via AMTV, see docs/MUSIC_APPS.md) and YouTube Music apps, and an All Apps list.
   MyFrame does not bundle these apps. When one is missing, its tile says "Not installed" and OK offers a button
   that opens the app's Google Play page.
 - **Small-stick limits.** Picture caches and decode sizes are capped so Android and a music app keep their memory.
@@ -113,6 +113,7 @@ of the official release; Android requires the same key.
 - [HARDWARE_CHECKLIST.md](docs/HARDWARE_CHECKLIST.md): checks to run on the physical stick
 - [GOOGLE_PHOTOS_SETUP.md](docs/GOOGLE_PHOTOS_SETUP.md): what Google allows, and what is not built
 - [ARTWORK_CREDITS.md](docs/ARTWORK_CREDITS.md): every bundled painting and its source
+- [MUSIC_APPS.md](docs/MUSIC_APPS.md): why music apps are not bundled, and an open-source option
 - [PROJECT_STATUS.md](PROJECT_STATUS.md): tested, untested and not implemented
 
 ## Credits and licence
@@ -121,4 +122,4 @@ Code: [MIT](LICENSE). Bundled paintings: The Metropolitan Museum of Art, Open Ac
 [ARTWORK_CREDITS.md](docs/ARTWORK_CREDITS.md). Typeface: Cormorant Garamond, SIL OFL 1.1. Libraries:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-MyFrame is not affiliated with Samsung, Xiaomi, Google, Spotify or The Met.
+MyFrame is not affiliated with Samsung, Xiaomi, Google, Apple, Spotify, The Met, the Art Institute of Chicago or the Cleveland Museum of Art.

@@ -1,7 +1,34 @@
 # MyFrame: project status
 
-Last updated 2026-11-16. "Tested" means observed on the Android TV emulator (API 31, x86, 1080p, 2 GB RAM) or in
-JVM unit tests. Nothing has run on the physical Xiaomi stick yet; its exact generation/firmware is unknown.
+Last updated 2026-11-25. "Tested" means observed on the Android TV emulator (API 31, x86, 1080p, 2 GB RAM), in
+JVM unit tests, or (from 1.3.0) on the real TV box: an Allwinner H313 box, model H_BOX_TS, Android 10 (API 29),
+2 GB RAM, about 10 GB free.
+
+## MyFrame 1.3.0: three museums, visible errors, Apple Music
+
+- New paintings now come from The Met, the Art Institute of Chicago and the Cleveland Museum of Art (all CC0, no
+  API key). Up to 30 a day, keeping up to 1000 downloaded; "classic" means a listed painter or finished by 1890.
+  On the real box one run added 30 paintings in about 2.5 minutes (163 works in Art Mode afterwards).
+- Every update records its result. A failure names the cause (no Wi-Fi, no internet, museums down, storage full,
+  everything protected) and shows on Home as a small notice; OK opens a dialog with the fix (Open Wi-Fi settings,
+  Manage photos or artwork) and **Retry**. Failures retry by themselves after 30 minutes and as soon as the box
+  reconnects. A museum that answers 429/503 is left alone for its Retry-After (at least 30 minutes).
+- Retirement fixes (Codex review): favourites and works in any collection, My Selection included, are protected
+  inside the DELETE itself; imports, deletions and retirement share one lock so a same-hash upload is never lost;
+  under low space, old downloads are retired byte by byte before a new one is fetched.
+- The Spotify tile is now **Apple Music**, opening AMTV (`com.megarohas.amtv`, see docs/MUSIC_APPS.md).
+- 55 JVM tests pass. Installed and run on the real box; Home key and reboot verified with appliance mode.
+
+## MyFrame 1.2.0: 128 paintings that keep changing
+
+- Bundled art grew from 22 to 128 public-domain works: the 22 curated pieces plus the Met's own highlighted
+  paintings (European Paintings and American Wing), dated 1925 or earlier, at most 6 per artist, cubist and abstract
+  painters excluded, a reclining nude removed for a family TV. Images are resized to fit 1920x1080 (the app decodes at
+  Full HD anyway). APK grew from about 15 MB to about 29 MB. `tools/fetch_art.py` regenerates the set.
+- Rotation: the daily updater now adds up to 8 paintings and keeps at most 150 downloaded ones by retiring the oldest
+  non-favourites after each successful download, instead of stopping at a cap. Favourites and bundled works stay.
+- Emulator: 133 works shown in the gallery, memory about 43 MB through paging, no crash. 47 JVM tests pass (5 new for
+  retirement). Rotation was unit-tested, not run end to end against the museum over a real cap.
 
 ## MyFrame 1.1.2: missing music apps
 
