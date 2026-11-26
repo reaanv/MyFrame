@@ -129,6 +129,13 @@ class MediaRepository(
             }
             seedPrefs.edit().putBoolean("artFullScreen14", true).apply()
         }
+        // 1.4.0: remove frames and mats from every existing preset once; later user choices are preserved.
+        if (!seedPrefs.getBoolean("noFrames14", false)) {
+            presets.listAll().forEach { p ->
+                presets.update(p.with(p.config.copy(frame = FrameConfig.of(FrameStyle.BORDERLESS))))
+            }
+            seedPrefs.edit().putBoolean("noFrames14", true).apply()
+        }
         if (albums.bySystem(SELECTION) == null) {
             albums.insert(Album(name = "My Selection", systemKey = SELECTION, sortOrder = -1, createdAt = now))
         }
@@ -139,11 +146,11 @@ class MediaRepository(
             Preset(name = name, builtin = builtin, sortOrder = order, configJson = AppJson.encodeToString(PlaybackConfig.serializer(), config))
 
         presets.insert(preset("Art Mode", 0, PlaybackConfig(sources = listOf(Source(SourceType.ALL_ART)), durationSec = 120, scaleMode = ScaleMode.FILL, blurBackground = true, frame = FrameConfig.of(FrameStyle.BORDERLESS)), BUILTIN_ART))
-        presets.insert(preset("My Photos", 1, PlaybackConfig(sources = listOf(Source(SourceType.ALL_PHOTOS)), durationSec = 20, frame = FrameConfig.of(FrameStyle.CLASSIC_WHITE)), BUILTIN_PHOTOS))
-        presets.insert(preset("Living Room Art", 10, PlaybackConfig(sources = listOf(Source(SourceType.ALL_ART)), order = PlayOrder.SHUFFLE, durationSec = 600, showMetadata = true, frame = FrameConfig.of(FrameStyle.WALNUT))))
-        presets.insert(preset("Family Memories", 11, PlaybackConfig(sources = listOf(Source(SourceType.COLLECTION, family), Source(SourceType.FAV_PHOTOS)), durationSec = 15, kenBurns = true, frame = FrameConfig.of(FrameStyle.WARM_OAK))))
+        presets.insert(preset("My Photos", 1, PlaybackConfig(sources = listOf(Source(SourceType.ALL_PHOTOS)), durationSec = 20), BUILTIN_PHOTOS))
+        presets.insert(preset("Living Room Art", 10, PlaybackConfig(sources = listOf(Source(SourceType.ALL_ART)), order = PlayOrder.SHUFFLE, durationSec = 600, showMetadata = true)))
+        presets.insert(preset("Family Memories", 11, PlaybackConfig(sources = listOf(Source(SourceType.COLLECTION, family), Source(SourceType.FAV_PHOTOS)), durationSec = 15, kenBurns = true)))
         presets.insert(preset("Travel Photos", 12, PlaybackConfig(sources = listOf(Source(SourceType.COLLECTION, travel)), order = PlayOrder.SHUFFLE, durationSec = 12, kenBurns = true, scaleMode = ScaleMode.FIT, blurBackground = true, showDate = true, frame = FrameConfig.of(FrameStyle.BORDERLESS))))
-        presets.insert(preset("Mixed Gallery", 13, PlaybackConfig(sources = listOf(Source(SourceType.ALL_ART), Source(SourceType.ALL_PHOTOS)), order = PlayOrder.SHUFFLE, durationSec = 45, frame = FrameConfig.of(FrameStyle.MODERN_BLACK))))
+        presets.insert(preset("Mixed Gallery", 13, PlaybackConfig(sources = listOf(Source(SourceType.ALL_ART), Source(SourceType.ALL_PHOTOS)), order = PlayOrder.SHUFFLE, durationSec = 45)))
     }
 
     /** Favourites play as chosen; everything else is limited to pictures that cover the 16:9 screen without heavy cropping. */

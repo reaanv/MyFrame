@@ -67,12 +67,15 @@ import com.myframe.tv.core.FrameConfig
 import com.myframe.tv.core.FrameGeometry
 import com.myframe.tv.core.FrameStyle
 import com.myframe.tv.core.MediaKind
+import com.myframe.tv.core.NormRect
+import com.myframe.tv.core.PicturePolicy
 import com.myframe.tv.core.PlaybackConfig
 import com.myframe.tv.core.ScaleMode
 import com.myframe.tv.core.SlideshowEngine
 import com.myframe.tv.core.Transition
 import com.myframe.tv.core.formatDuration
 import com.myframe.tv.core.slideSeconds
+import com.myframe.tv.data.FaceFinder
 import com.myframe.tv.data.Media
 import com.myframe.tv.data.Preset
 import com.myframe.tv.graph
@@ -93,22 +96,36 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-class Slide(val media: Media, val image: ImageBitmap, val blur: ImageBitmap?)
+class Slide(val media: Media, val image: ImageBitmap, val blur: ImageBitmap?, val faces: List<NormRect>? = null) {
+    fun placement(whole: Boolean = false): PicturePolicy.Placement = media.placement(image.width, image.height, faces, whole)
+}
+
+private fun Media.placement(width: Int, height: Int, faces: List<NormRect>?, whole: Boolean): PicturePolicy.Placement {
+    val automatic = when {
+        whole -> PicturePolicy.whole()
+        kind == MediaKind.PHOTO -> PicturePolicy.photo(width, height, faces)
+        else -> PicturePolicy.art()
+    }
+    return if (automatic.scale == ScaleMode.FILL && (alignX != 0.5f || alignY != 0.5f)) {
+        automatic.copy(alignX = alignX, alignY = alignY)
+    } else automatic
+}
 
 /** The picture with its mount: everything inside the frame moulding. Opaque, so two can be cross-dissolved. */
 @Composable
-fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Modifier, motion: () -> Float = { 0f }) {
+fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Modifier, motion: () -> Float = { 0f }, whole: Boolean = false) {
     val frame = config.frame
+    val placement = slide.placement(whole)
     Canvas(modifier.fillMaxSize()) {
         // The decoded bitmap is the truth: borders may have been trimmed, so its own proportions drive the layout.
         val srcW = slide.image.width
         val srcH = slide.image.height
-        val lay = FrameGeometry.compute(size.width, size.height, srcW, srcH, frame, config.scaleMode, slide.media.alignX, slide.media.alignY, slide.media.zoom)
+        val lay = FrameGeometry.compute(size.width, size.height, srcW, srcH, frame, placement.scale, placement.alignX, placement.alignY, if (placement.whole) 1f else slide.media.zoom)
         val hasMount = frame.mountThickness > 0.001f
         drawRect(Color(frame.backgroundColor))
 
         val blur = slide.blur
-        if (blur != null && config.blurBackground && !hasMount) {
+        if (blur != null && (placement.blurBackdrop || config.blurBackground) && !hasMount) {
             // Cover-crop the tiny blurred copy so the backdrop is never stretched either.
             val screenAspect = size.width / size.height
             val blurAspect = blur.width.toFloat() / blur.height
@@ -132,7 +149,8 @@ fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Mod
         val o = lay.opening
         val im = lay.image
         clipRect(o.left, o.top, o.right, o.bottom) {
-            val zoom = 1f + 0.07f * motion()
+            // Whole-photo placement keeps every edge visible, including during slow drift.
+            val zoom = if (placement.whole) 1f else 1f + 0.07f * motion()
             scale(zoom, zoom, Offset(o.left + o.width * 0.5f, o.top + o.height * 0.45f)) {
                 drawImage(
                     slide.image, dstOffset = IntOffset(im.left.roundToInt(), im.top.roundToInt()),
@@ -210,7 +228,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
     val context = LocalContext.current
     val graph = context.graph
     val scope = rememberCoroutineScope()
-    val settings = graph.settings.flow.value
+    val settings by graph.settings.flow.collectAsState()
     // Re-read the clock once a minute: evening dimming, the night screen and the burn-in shift all follow the time.
     val startedAt = remember { android.os.SystemClock.elapsedRealtime() }
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(60_000); value = System.currentTimeMillis() } }
@@ -284,7 +302,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
     }
     fun patch(m: Media) {
         items = items + (m.id to m)
-        front?.let { if (it.media.id == m.id) front = Slide(m, it.image, it.blur) }
+        front?.let { if (it.media.id == m.id) front = Slide(m, it.image, it.blur, it.faces) }
         scope.launch { graph.repo.media.update(m) }
     }
 
@@ -296,12 +314,16 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
         val h = constraints.maxHeight
 
         // Decode each picture at the size it is drawn inside its frame, not at screen size.
-        fun sizeFor(m: Media): Pair<Int, Int> = FrameGeometry.decodeSize(
-            w, h, m.width, m.height, eff.frame, eff.scaleMode, m.alignX, m.alignY, m.zoom, extra = if (config.kenBurns) 1.07f else 1f,
-        )
+        fun sizeFor(m: Media): Pair<Int, Int> {
+            val placement = m.placement(m.width, m.height, null, whole)
+            return FrameGeometry.decodeSize(
+                w, h, m.width, m.height, eff.frame, placement.scale, placement.alignX, placement.alignY,
+                if (placement.whole) 1f else m.zoom, extra = if (config.kenBurns && !placement.whole) 1.07f else 1f,
+            )
+        }
 
         // Load the current picture, then run the transition from the previous one.
-        LaunchedEffect(currentId, eff.blurBackground, eff.frame, eff.scaleMode, config.kenBurns, visible) {
+        LaunchedEffect(currentId, whole, w, h, eff.blurBackground, eff.frame, eff.scaleMode, config.kenBurns, visible) {
             if (!visible) {
                 front = null
                 back = null
@@ -318,10 +340,12 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                 return@LaunchedEffect
             }
             failures = 0
-            val blur = if (eff.blurBackground) graph.images.blurred(m)?.asImageBitmap() else null
+            val faces = if (m.kind == MediaKind.PHOTO) FaceFinder.find(m.id, bmp) else null
+            val placement = m.placement(bmp.width, bmp.height, faces, whole)
+            val blur = if (placement.blurBackdrop || eff.blurBackground) graph.images.blurred(m)?.asImageBitmap() else null
             val previous = front
             if (previous?.media?.id != m.id) back = previous
-            front = Slide(m, bmp.asImageBitmap(), blur)
+            front = Slide(m, bmp.asImageBitmap(), blur, faces)
             preset?.let { graph.repo.presets.setLast(it.id, m.id) }
             launch { engine?.peekNext()?.let { id -> items[id]?.let { n -> sizeFor(n).let { (nw, nh) -> graph.images.full(n, nw, nh) } } } }
             motion.snapTo(0f)
@@ -368,7 +392,14 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                     center -> { centerDown = true; return true }
                     e.key == Key.DirectionRight || e.key == Key.MediaNext -> { step(true); return true }
                     e.key == Key.DirectionLeft || e.key == Key.MediaPrevious -> { step(false); return true }
-                    e.key == Key.DirectionUp -> { change { it.copy(showMetadata = !it.showMetadata) }; return true }
+                    e.key == Key.DirectionUp -> {
+                        if (front?.media?.kind == MediaKind.ART) {
+                            graph.settings.update { it.copy(showArtTitles = !it.showArtTitles) }
+                        } else {
+                            change { it.copy(showMetadata = !it.showMetadata) }
+                        }
+                        return true
+                    }
                     e.key == Key.DirectionDown -> { menu = true; return true }
                     e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause || e.key == Key.Spacebar -> { paused = !paused; return true }
                 }
@@ -395,7 +426,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                         Transition.SLIDE -> translationX = -size.width * p
                         else -> Unit
                     }
-                })
+                }, whole = whole)
             }
             if (f != null) {
                 FramedPicture(f, eff, Modifier.graphicsLayer {
@@ -406,7 +437,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                         Transition.SLIDE -> translationX = size.width * (1f - p)
                         Transition.NONE -> Unit
                     }
-                }, motion = { motion.value })
+                }, motion = { motion.value }, whole = whole)
             }
             FrameMoulding(config.frame)
             if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim.coerceIn(0f, 0.8f))))
@@ -416,12 +447,12 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
             val inset = (config.frame.frameThickness * 540).dp + 20.dp
             if (f != null) {
                 val photo = f.media.kind == MediaKind.PHOTO
-                val showCaption = menu || if (photo) (config.showDate || config.showFilename || config.showMetadata) else config.showMetadata
+                val showCaption = menu || if (photo) (config.showDate || config.showFilename || config.showMetadata) else settings.showArtTitles
                 AnimatedVisibility(showCaption, Modifier.align(Alignment.BottomStart).padding(start = inset, top = inset, end = inset, bottom = if (menu) 96.dp else inset), enter = fadeIn(), exit = fadeOut()) {
                     Caption(f.media, config, menu)
                 }
             }
-            if (config.showClock) Clock(graph.settings.flow.value.clock24h, Modifier.align(Alignment.BottomEnd).padding(inset))
+            if (config.showClock) Clock(settings.clock24h, Modifier.align(Alignment.BottomEnd).padding(inset))
             if (paused && !menu) Tag("Paused", Modifier.align(Alignment.TopEnd).padding(inset))
 
             if (loaded && engine?.isEmpty != false) {
@@ -447,7 +478,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                         PillButton("Favourite", { patch(m.copy(favorite = !m.favorite)) }, selected = m.favorite, icon = Glyph.HEART)
                         PillButton(if (config.autoAdvance) "Hold" else "Resume", { change { it.copy(autoAdvance = !it.autoAdvance) } }, selected = !config.autoAdvance, icon = Glyph.HOLD)
                         PillButton("Time: " + formatDuration(m.durationSec), { patch(m.copy(durationSec = TIME_STEPS[(TIME_STEPS.indexOf(m.durationSec) + 1).mod(TIME_STEPS.size)])) })
-                        if (config.scaleMode == ScaleMode.FILL) {
+                        if (f?.placement(whole)?.scale == ScaleMode.FILL) {
                             val i = CROP_STEPS.indexOfFirst { it.first == m.alignX && it.second == m.alignY }.coerceAtLeast(0)
                             PillButton("Crop: " + CROP_NAMES[i], { CROP_STEPS[(i + 1) % CROP_STEPS.size].let { (x, y) -> patch(m.copy(alignX = x, alignY = y)) } })
                         }

@@ -307,15 +307,18 @@ fun SettingsScreen() {
                     }
                     ChoiceRow("Clock format", listOf(true to "24-hour", false to "12-hour"), settings.clock24h, { v -> graph.settings.update { it.copy(clock24h = v) } })
                 }
-                "Slideshow" -> listOf(art to "Art Mode", photos to "My Photos").forEach { (preset, name) ->
-                    if (preset != null) {
-                        val c = preset.config
-                        Section(name)
-                        ChoiceRow("Time per picture", DURATION_CHOICES.map { it to formatDuration(it) }, c.durationSec, { v -> scope.launch { graph.repo.updateConfig(preset.id) { it.copy(durationSec = v) } } })
-                        ChoiceRow("Order", PlayOrder.entries.map { it to it.label }, c.order, { v -> scope.launch { graph.repo.updateConfig(preset.id) { it.copy(order = v) } } })
-                        ChoiceRow("Transition", Transition.entries.map { it to it.label }, c.transition, { v -> scope.launch { graph.repo.updateConfig(preset.id) { it.copy(transition = v) } } })
-                        ChoiceRow("Looping", RepeatMode.entries.map { it to it.label }, c.repeat, { v -> scope.launch { graph.repo.updateConfig(preset.id) { it.copy(repeat = v) } } })
-                        SettingRow("Movement, fit and every other option", "Open", { nav.go(Screen.Editor(preset.id)) })
+                "Slideshow" -> {
+                    ToggleRow("Show painting titles", settings.showArtTitles, { v -> graph.settings.update { it.copy(showArtTitles = v) } }, subtitle = "Shows the name of each painting in the bottom-left corner. Off keeps the picture clean.")
+                    listOf(art to "Art Mode", photos to "My Photos").forEach { (preset, name) ->
+                        if (preset != null) {
+                            val c = preset.config
+                            Section(name)
+                            ChoiceRow("Time per picture", DURATION_CHOICES.map { it to formatDuration(it) }, c.durationSec, { v -> scope.launch { graph.repo.updateConfig(preset.id) { it.copy(durationSec = v) } } })
+                            ChoiceRow("Order", PlayOrder.entries.map { it to it.label }, c.order, { v -> scope.launch { graph.repo.updateConfig(preset.id) { it.copy(order = v) } } })
+                            ChoiceRow("Transition", Transition.entries.map { it to it.label }, c.transition, { v -> scope.launch { graph.repo.updateConfig(preset.id) { it.copy(transition = v) } } })
+                            ChoiceRow("Looping", RepeatMode.entries.map { it to it.label }, c.repeat, { v -> scope.launch { graph.repo.updateConfig(preset.id) { it.copy(repeat = v) } } })
+                            SettingRow("Movement, fit and every other option", "Open", { nav.go(Screen.Editor(preset.id)) })
+                        }
                     }
                 }
                 "Media" -> {

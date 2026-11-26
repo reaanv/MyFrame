@@ -92,7 +92,7 @@ data class PlaybackConfig(
     val showClock: Boolean = false,
     val showDate: Boolean = false,
     val showFilename: Boolean = false,
-    val frame: FrameConfig = FrameConfig(),
+    val frame: FrameConfig = FrameConfig.of(FrameStyle.BORDERLESS),
 )
 
 @Serializable
@@ -125,6 +125,8 @@ data class AppSettings(
     val nightEndHour: Int = 7,
     /** Download new public-domain paintings over Wi-Fi. */
     val artUpdates: Boolean = true,
+    /** Show painting captions during playback, even with the controls closed. */
+    val showArtTitles: Boolean = false,
 )
 
 /** Slide durations offered in the UI, in seconds. */
