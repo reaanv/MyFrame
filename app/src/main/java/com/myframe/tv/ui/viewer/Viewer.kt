@@ -108,8 +108,7 @@ fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Mod
         drawRect(Color(frame.backgroundColor))
 
         val blur = slide.blur
-        // Fill mode always has a backdrop, so no black bars appear where the picture stops short of the edges.
-        if (blur != null && (config.blurBackground || config.scaleMode == ScaleMode.FILL) && !hasMount) {
+        if (blur != null && config.blurBackground && !hasMount) {
             // Cover-crop the tiny blurred copy so the backdrop is never stretched either.
             val screenAspect = size.width / size.height
             val blurAspect = blur.width.toFloat() / blur.height
@@ -117,11 +116,9 @@ fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Mod
             val sh = if (blurAspect > screenAspect) blur.height else (blur.width / screenAspect).toInt()
             drawImage(
                 blur, srcOffset = IntOffset((blur.width - sw) / 2, (blur.height - sh) / 2), srcSize = IntSize(max(1, sw), max(1, sh)),
-                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                alpha = if (config.scaleMode == ScaleMode.FILL) 1f else 0.7f, filterQuality = FilterQuality.Low,
+                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = 0.7f, filterQuality = FilterQuality.Low,
             )
-            // Full-screen art keeps the blurred colour at full strength; other modes are dimmed to sit behind a frame.
-            if (config.scaleMode != ScaleMode.FILL) drawRect(Color.Black.copy(alpha = 0.3f))
+            drawRect(Color.Black.copy(alpha = 0.3f))
         }
         if (hasMount) {
             val fi = lay.frameInner
@@ -240,6 +237,8 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
     var back by remember { mutableStateOf<Slide?>(null) }
     var paused by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    // "Show whole piece": fit the entire picture with a blurred extension instead of covering the screen. Off by default.
+    var whole by remember { mutableStateOf(false) }
     var failures by remember { mutableIntStateOf(0) }
     var centerDown by remember { mutableStateOf(false) }
     val progress = remember { Animatable(1f) }
@@ -258,7 +257,11 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
         val keep = engine?.current
         val p = graph.repo.presets.byId(presetId) ?: graph.repo.presets.byBuiltin("art")
         if (p != null) {
-            val list = graph.repo.playlist(p.config.sources)
+            var list = graph.repo.playlist(p.config.sources)
+            // A picture picked by hand always plays, even if the cover policy keeps it out of the normal rotation.
+            if (startMediaId != 0L && list.none { it.id == startMediaId }) {
+                graph.repo.media.byId(startMediaId)?.let { list = listOf(it) + list }
+            }
             val start = list.firstOrNull { it.id == keep } ?: list.firstOrNull { it.id == startMediaId } ?: list.firstOrNull { it.id == p.lastMediaId }
             items = list.associateBy { it.id }
             engine = SlideshowEngine(list.map { it.id }, p.config.order, p.config.repeat, start = start?.id)
@@ -286,6 +289,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
     }
 
     val currentId = remember(tick, engine) { engine?.current }
+    val eff = if (whole) config.copy(scaleMode = ScaleMode.FIT, blurBackground = true) else config
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth
@@ -293,11 +297,11 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
 
         // Decode each picture at the size it is drawn inside its frame, not at screen size.
         fun sizeFor(m: Media): Pair<Int, Int> = FrameGeometry.decodeSize(
-            w, h, m.width, m.height, config.frame, config.scaleMode, m.alignX, m.alignY, m.zoom, extra = if (config.kenBurns) 1.07f else 1f,
+            w, h, m.width, m.height, eff.frame, eff.scaleMode, m.alignX, m.alignY, m.zoom, extra = if (config.kenBurns) 1.07f else 1f,
         )
 
         // Load the current picture, then run the transition from the previous one.
-        LaunchedEffect(currentId, config.blurBackground, config.frame, config.scaleMode, config.kenBurns, visible) {
+        LaunchedEffect(currentId, eff.blurBackground, eff.frame, eff.scaleMode, config.kenBurns, visible) {
             if (!visible) {
                 front = null
                 back = null
@@ -314,7 +318,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                 return@LaunchedEffect
             }
             failures = 0
-            val blur = if (config.blurBackground || config.scaleMode == ScaleMode.FILL) graph.images.blurred(m)?.asImageBitmap() else null
+            val blur = if (eff.blurBackground) graph.images.blurred(m)?.asImageBitmap() else null
             val previous = front
             if (previous?.media?.id != m.id) back = previous
             front = Slide(m, bmp.asImageBitmap(), blur)
@@ -384,7 +388,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
             val f = front
             val b = back
             if (b != null) {
-                FramedPicture(b, config, Modifier.graphicsLayer {
+                FramedPicture(b, eff, Modifier.graphicsLayer {
                     val p = progress.value
                     when (config.transition) {
                         Transition.FADE -> alpha = (1f - p * 2f).coerceIn(0f, 1f)
@@ -394,7 +398,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                 })
             }
             if (f != null) {
-                FramedPicture(f, config, Modifier.graphicsLayer {
+                FramedPicture(f, eff, Modifier.graphicsLayer {
                     val p = progress.value
                     when (config.transition) {
                         Transition.DISSOLVE -> alpha = p
@@ -447,6 +451,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                             val i = CROP_STEPS.indexOfFirst { it.first == m.alignX && it.second == m.alignY }.coerceAtLeast(0)
                             PillButton("Crop: " + CROP_NAMES[i], { CROP_STEPS[(i + 1) % CROP_STEPS.size].let { (x, y) -> patch(m.copy(alignX = x, alignY = y)) } })
                         }
+                        PillButton(if (whole) "Fill screen" else "Show whole piece", { whole = !whole }, selected = whole)
                         preset?.let { p -> PillButton("Options", { onEdit(p.id) }, icon = Glyph.GEAR) }
                     }
                 }

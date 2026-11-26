@@ -146,7 +146,11 @@ class MediaRepository(
         presets.insert(preset("Mixed Gallery", 13, PlaybackConfig(sources = listOf(Source(SourceType.ALL_ART), Source(SourceType.ALL_PHOTOS)), order = PlayOrder.SHUFFLE, durationSec = 45, frame = FrameConfig.of(FrameStyle.MODERN_BLACK))))
     }
 
-    override suspend fun art(favOnly: Boolean): List<Media> = media.list(MediaKind.ART, favOnly)
+    /** Favourites play as chosen; everything else is limited to pictures that cover the 16:9 screen without heavy cropping. */
+    override suspend fun art(favOnly: Boolean): List<Media> {
+        val all = media.list(MediaKind.ART, favOnly)
+        return if (favOnly) all else com.myframe.tv.core.CoverPolicy.rotation(all, { it.width }, { it.height })
+    }
     override suspend fun photos(favOnly: Boolean): List<Media> = media.list(MediaKind.PHOTO, favOnly)
     override suspend fun collection(id: Long): List<Media> = albums.items(id).filter { !it.hidden }
 

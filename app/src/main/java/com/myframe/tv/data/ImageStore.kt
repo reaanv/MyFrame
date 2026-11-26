@@ -44,7 +44,7 @@ class ImageStore(private val context: Context) {
     suspend fun full(media: Media, maxW: Int, maxH: Int, cover: Boolean = true): Bitmap? = withContext(decodeDispatcher) {
         val (w, h) = StickLimits.decodeSize(maxW, maxH)
         val k = "${key(media)}@${w}x$h${if (cover) "" else "f"}"
-        full.get(k) ?: decode({ open(media) }, w, h, cover, limitPixels = true)?.let { trimBorders(it) }?.also { full.put(k, it) }
+        full.get(k) ?: decode({ open(media) }, w, h, cover, limitPixels = true)?.let { trimBorders(it, if (media.kind == com.myframe.tv.core.MediaKind.ART) ART_INSET else 0f) }?.also { full.put(k, it) }
     }
 
     suspend fun thumb(media: Media): Bitmap? = withContext(decodeDispatcher) {
@@ -105,7 +105,7 @@ class ImageStore(private val context: Context) {
          * Removes a uniform dark or white border that a scan or a mat leaves around a painting. A side is trimmed only
          * while its edge line is nearly flat and near-black or near-white, and never by more than [MAX_TRIM] of the size.
          */
-        fun trimBorders(src: Bitmap): Bitmap {
+        fun trimBorders(src: Bitmap, inset: Float = 0f): Bitmap {
             val w = src.width
             val h = src.height
             if (w < 32 || h < 32) return src
@@ -129,13 +129,22 @@ class ImageStore(private val context: Context) {
             while (top < maxY && rowIsBorder(top)) top++
             var bottom = 0
             while (bottom < maxY && rowIsBorder(h - 1 - bottom)) bottom++
+            // Paintings also lose a hair (inset) on every edge: scans carry 1-4 px dark or pale strips that a flatness
+            // test can miss when they fade, and cover-cropping hides the loss.
+            val ix = (w * inset).toInt()
+            val iy = (h * inset).toInt()
+            left += ix; right += ix; top += iy; bottom += iy
             if (left + right + top + bottom == 0) return src
+            if (w - left - right < 16 || h - top - bottom < 16) return src
             return try {
                 Bitmap.createBitmap(src, left, top, w - left - right, h - top - bottom)
             } catch (e: Exception) {
                 src
             }
         }
+
+        /** Extra margin removed from each edge of a painting, as a share of its size (1%). */
+        const val ART_INSET = 0.01f
 
         /** Most of each side that trimming may remove (4%). */
         const val MAX_TRIM = 0.04f

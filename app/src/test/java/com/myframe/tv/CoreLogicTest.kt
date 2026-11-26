@@ -162,12 +162,11 @@ class FrameGeometryTest {
         }
     }
 
-    @Test fun fillKeepsTheAspectWithoutStretchingAndWithinTheCropLimit() {
-        // Since 1.3.0 FILL never crops more than FILL_CROP_LIMIT on an axis; beyond that the blurred backdrop shows.
+    @Test fun fillCoversTheOpeningWithoutStretching() {
         val l = FrameGeometry.compute(1920f, 1080f, 3000, 4000, FrameConfig.of(FrameStyle.MODERN_BLACK), ScaleMode.FILL)
         assertEquals(0.75f, aspect(l.image.width, l.image.height), 0.01f)
-        assertTrue(1f - minOf(1f, l.opening.width / l.image.width) <= FrameGeometry.FILL_CROP_LIMIT + 1e-3f)
-        assertTrue(1f - minOf(1f, l.opening.height / l.image.height) <= FrameGeometry.FILL_CROP_LIMIT + 1e-3f)
+        assertTrue(l.image.left <= l.opening.left + 0.5f && l.image.right >= l.opening.right - 0.5f)
+        assertTrue(l.image.top <= l.opening.top + 0.5f && l.image.bottom >= l.opening.bottom - 0.5f)
     }
 
     @Test fun fillAlignmentChoosesWhichPartIsKept() {

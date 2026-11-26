@@ -111,7 +111,7 @@ fun HomeScreen() {
     val hasYtMusic = remember(appsCheck) { Apps.youTubeMusicInstalled(context) }
     val hasYtMusicApp = remember(appsCheck) { Apps.youTubeMusicAppInstalled(context) }
     val getIt = "Not installed. Press OK to get it from the Play Store."
-    val featured = remember(art.size) { art.randomOrNull() }
+    val featured = remember(art.size) { com.myframe.tv.core.CoverPolicy.rotation(art, { it.width }, { it.height }).randomOrNull() }
     val time by produceState("") {
         while (true) {
             value = SimpleDateFormat(if (graph.settings.value.clock24h) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date())
