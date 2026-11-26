@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,14 +100,16 @@ class Slide(val media: Media, val image: ImageBitmap, val blur: ImageBitmap?)
 fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Modifier, motion: () -> Float = { 0f }) {
     val frame = config.frame
     Canvas(modifier.fillMaxSize()) {
-        val srcW = if (slide.media.width > 0) slide.media.width else slide.image.width
-        val srcH = if (slide.media.height > 0) slide.media.height else slide.image.height
+        // The decoded bitmap is the truth: borders may have been trimmed, so its own proportions drive the layout.
+        val srcW = slide.image.width
+        val srcH = slide.image.height
         val lay = FrameGeometry.compute(size.width, size.height, srcW, srcH, frame, config.scaleMode, slide.media.alignX, slide.media.alignY, slide.media.zoom)
         val hasMount = frame.mountThickness > 0.001f
         drawRect(Color(frame.backgroundColor))
 
         val blur = slide.blur
-        if (blur != null && config.blurBackground && !hasMount) {
+        // Fill mode always has a backdrop, so no black bars appear where the picture stops short of the edges.
+        if (blur != null && (config.blurBackground || config.scaleMode == ScaleMode.FILL) && !hasMount) {
             // Cover-crop the tiny blurred copy so the backdrop is never stretched either.
             val screenAspect = size.width / size.height
             val blurAspect = blur.width.toFloat() / blur.height
@@ -114,9 +117,11 @@ fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Mod
             val sh = if (blurAspect > screenAspect) blur.height else (blur.width / screenAspect).toInt()
             drawImage(
                 blur, srcOffset = IntOffset((blur.width - sw) / 2, (blur.height - sh) / 2), srcSize = IntSize(max(1, sw), max(1, sh)),
-                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = 0.7f, filterQuality = FilterQuality.Low,
+                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                alpha = if (config.scaleMode == ScaleMode.FILL) 1f else 0.7f, filterQuality = FilterQuality.Low,
             )
-            drawRect(Color.Black.copy(alpha = 0.3f))
+            // Full-screen art keeps the blurred colour at full strength; other modes are dimmed to sit behind a frame.
+            if (config.scaleMode != ScaleMode.FILL) drawRect(Color.Black.copy(alpha = 0.3f))
         }
         if (hasMount) {
             val fi = lay.frameInner
@@ -247,13 +252,17 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
-    LaunchedEffect(presetId) {
+    // Changes when old paintings are retired in the background; the playlist is rebuilt so it never points at deleted files.
+    val retirements by graph.repo.retirements.collectAsState()
+    LaunchedEffect(presetId, retirements) {
+        val keep = engine?.current
         val p = graph.repo.presets.byId(presetId) ?: graph.repo.presets.byBuiltin("art")
         if (p != null) {
             val list = graph.repo.playlist(p.config.sources)
-            val start = list.firstOrNull { it.id == startMediaId } ?: list.firstOrNull { it.id == p.lastMediaId }
+            val start = list.firstOrNull { it.id == keep } ?: list.firstOrNull { it.id == startMediaId } ?: list.firstOrNull { it.id == p.lastMediaId }
             items = list.associateBy { it.id }
             engine = SlideshowEngine(list.map { it.id }, p.config.order, p.config.repeat, start = start?.id)
+            failures = 0
             config = p.config
             preset = p
             graph.settings.update { it.copy(lastPresetId = p.id) }
@@ -305,7 +314,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                 return@LaunchedEffect
             }
             failures = 0
-            val blur = if (config.blurBackground) graph.images.blurred(m)?.asImageBitmap() else null
+            val blur = if (config.blurBackground || config.scaleMode == ScaleMode.FILL) graph.images.blurred(m)?.asImageBitmap() else null
             val previous = front
             if (previous?.media?.id != m.id) back = previous
             front = Slide(m, bmp.asImageBitmap(), blur)

@@ -162,11 +162,12 @@ class FrameGeometryTest {
         }
     }
 
-    @Test fun fillCoversTheOpeningWithoutStretching() {
+    @Test fun fillKeepsTheAspectWithoutStretchingAndWithinTheCropLimit() {
+        // Since 1.3.0 FILL never crops more than FILL_CROP_LIMIT on an axis; beyond that the blurred backdrop shows.
         val l = FrameGeometry.compute(1920f, 1080f, 3000, 4000, FrameConfig.of(FrameStyle.MODERN_BLACK), ScaleMode.FILL)
         assertEquals(0.75f, aspect(l.image.width, l.image.height), 0.01f)
-        assertTrue(l.image.left <= l.opening.left + 0.5f && l.image.right >= l.opening.right - 0.5f)
-        assertTrue(l.image.top <= l.opening.top + 0.5f && l.image.bottom >= l.opening.bottom - 0.5f)
+        assertTrue(1f - minOf(1f, l.opening.width / l.image.width) <= FrameGeometry.FILL_CROP_LIMIT + 1e-3f)
+        assertTrue(1f - minOf(1f, l.opening.height / l.image.height) <= FrameGeometry.FILL_CROP_LIMIT + 1e-3f)
     }
 
     @Test fun fillAlignmentChoosesWhichPartIsKept() {
@@ -281,11 +282,11 @@ class AmbienceTest {
 
 class ArtUpdaterFilterTest {
     @Test fun representationalPaintersAreAcceptedAndCubistOrAbstractAreNot() {
-        assertTrue(com.myframe.tv.data.ArtUpdater.isRepresentational("Claude Monet"))
-        assertTrue(com.myframe.tv.data.ArtUpdater.isRepresentational("Vincent van Gogh"))
-        assertFalse(com.myframe.tv.data.ArtUpdater.isRepresentational("Pablo Picasso"))
-        assertFalse(com.myframe.tv.data.ArtUpdater.isRepresentational("Georges Braque"))
-        assertFalse(com.myframe.tv.data.ArtUpdater.isRepresentational("Wassily Kandinsky"))
+        assertTrue(com.myframe.tv.data.ArtUpdater.isClassic("Claude Monet", 1919))
+        assertTrue(com.myframe.tv.data.ArtUpdater.isClassic("Vincent van Gogh", 1890))
+        assertFalse(com.myframe.tv.data.ArtUpdater.isClassic("Pablo Picasso", 1910))
+        assertFalse(com.myframe.tv.data.ArtUpdater.isClassic("Georges Braque", 1911))
+        assertFalse(com.myframe.tv.data.ArtUpdater.isClassic("Wassily Kandinsky", 1913))
     }
 }
 

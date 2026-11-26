@@ -44,7 +44,7 @@ class ImageStore(private val context: Context) {
     suspend fun full(media: Media, maxW: Int, maxH: Int, cover: Boolean = true): Bitmap? = withContext(decodeDispatcher) {
         val (w, h) = StickLimits.decodeSize(maxW, maxH)
         val k = "${key(media)}@${w}x$h${if (cover) "" else "f"}"
-        full.get(k) ?: decode({ open(media) }, w, h, cover, limitPixels = true)?.also { full.put(k, it) }
+        full.get(k) ?: decode({ open(media) }, w, h, cover, limitPixels = true)?.let { trimBorders(it) }?.also { full.put(k, it) }
     }
 
     suspend fun thumb(media: Media): Bitmap? = withContext(decodeDispatcher) {
@@ -101,6 +101,45 @@ class ImageStore(private val context: Context) {
          * Two-pass decode: read the size, pick a power-of-two sample, then scale exactly and
          * apply the EXIF orientation. [cover] sizes the result to cover the box, otherwise to fit inside it.
          */
+        /**
+         * Removes a uniform dark or white border that a scan or a mat leaves around a painting. A side is trimmed only
+         * while its edge line is nearly flat and near-black or near-white, and never by more than [MAX_TRIM] of the size.
+         */
+        fun trimBorders(src: Bitmap): Bitmap {
+            val w = src.width
+            val h = src.height
+            if (w < 32 || h < 32) return src
+            val px = IntArray(w * h)
+            src.getPixels(px, 0, w, 0, 0, w, h)
+            fun lum(c: Int): Double = ((c shr 16) and 0xff) * 0.3 + ((c shr 8) and 0xff) * 0.59 + (c and 0xff) * 0.11
+            fun flat(values: DoubleArray): Boolean {
+                val mean = values.average()
+                val sd = kotlin.math.sqrt(values.sumOf { (it - mean) * (it - mean) } / values.size)
+                return sd < 8.0 && (mean < 45.0 || mean > 225.0)
+            }
+            fun columnIsBorder(x: Int): Boolean = flat(DoubleArray((h + 2) / 3) { lum(px[it * 3 * w + x]) })
+            fun rowIsBorder(y: Int): Boolean = flat(DoubleArray((w + 2) / 3) { lum(px[y * w + it * 3]) })
+            val maxX = (w * MAX_TRIM).toInt()
+            val maxY = (h * MAX_TRIM).toInt()
+            var left = 0
+            while (left < maxX && columnIsBorder(left)) left++
+            var right = 0
+            while (right < maxX && columnIsBorder(w - 1 - right)) right++
+            var top = 0
+            while (top < maxY && rowIsBorder(top)) top++
+            var bottom = 0
+            while (bottom < maxY && rowIsBorder(h - 1 - bottom)) bottom++
+            if (left + right + top + bottom == 0) return src
+            return try {
+                Bitmap.createBitmap(src, left, top, w - left - right, h - top - bottom)
+            } catch (e: Exception) {
+                src
+            }
+        }
+
+        /** Most of each side that trimming may remove (4%). */
+        const val MAX_TRIM = 0.04f
+
         fun decode(open: () -> InputStream, maxW: Int, maxH: Int, cover: Boolean, limitPixels: Boolean = false): Bitmap? {
             return try {
                 decodeOnce(open, maxW, maxH, cover, extraSample = 1, limitPixels = limitPixels)

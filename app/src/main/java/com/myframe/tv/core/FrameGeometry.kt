@@ -24,6 +24,9 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
 data class FrameLayout(val screen: Box, val frameInner: Box, val opening: Box, val image: Box)
 
 object FrameGeometry {
+    /** Largest share of a picture that FILL may crop away on one axis; beyond it, the backdrop shows instead. */
+    const val FILL_CROP_LIMIT = 0.12f
+
     fun compute(
         screenW: Float,
         screenH: Float,
@@ -48,11 +51,18 @@ object FrameGeometry {
 
         return when (scaleMode) {
             ScaleMode.FILL -> {
-                val s = max(available.width / iw, available.height / ih) * zoom.coerceIn(1f, 3f)
+                // Fill the screen, but never crop more than FILL_CROP_LIMIT of the picture on either axis.
+                // Where that limit stops the cover, the picture is centred and the blurred backdrop fills the edges.
+                val cover = max(available.width / iw, available.height / ih)
+                val keep = 1f - FILL_CROP_LIMIT
+                val limit = min(available.width / (iw * keep), available.height / (ih * keep))
+                val s = min(cover, limit) * zoom.coerceIn(1f, 3f)
                 val w = iw * s
                 val h = ih * s
-                val left = available.left - (w - available.width) * alignX.coerceIn(0f, 1f)
-                val top = available.top - (h - available.height) * alignY.coerceIn(0f, 1f)
+                val left = if (w >= available.width) available.left - (w - available.width) * alignX.coerceIn(0f, 1f)
+                    else available.left + (available.width - w) / 2f
+                val top = if (h >= available.height) available.top - (h - available.height) * alignY.coerceIn(0f, 1f)
+                    else available.top + (available.height - h) / 2f
                 FrameLayout(screen, frameInner, available, Box(left, top, left + w, top + h))
             }
             ScaleMode.FIT, ScaleMode.CONTAIN -> {
