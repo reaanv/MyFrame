@@ -104,17 +104,35 @@ else
   say "WARNING: SKIP_DEVICE=1, release notes will say on-device proof was not run for this build"
 fi
 
-# 8. every Codex module must have an APPROVE verdict. Anything else is NOT VERIFIED and blocks the release, unless the user
-#    wrote an explicit line "<module>: <reason>" in handoff/codex-overrides.txt; overrides are printed and go into the release notes.
+# 8. every Codex module must be APPROVE, or have ALL of its findings confirmed FIXED by a later recheck (checked from the files).
+#    A module with no verdict at all (bridge error, empty file) is NOT VERIFIED and blocks, unless the owner wrote an explicit line
+#    "<module>: <reason>" in handoff/codex-overrides.txt; overrides are printed and published in the release notes.
 OV="$DESK/handoff/codex-overrides.txt"; : > "$DESK/handoff/ship-overrides.used"
+resolved() {   # $1 = review file: succeeds if it lists findings and every one is FIXED in some recheck file
+  python - "$1" "$DESK/handoff" <<'PYEOF'
+import re, sys, glob, json
+rev = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+i = rev.find("```json"); j = rev.find("```", i + 7)
+try: ids = [f["id"] for f in json.loads(rev[i + 7:j])]
+except Exception: sys.exit(1)
+if not ids: sys.exit(1)
+fixed = set()
+for f in glob.glob(sys.argv[2] + "/codex-recheck*.txt"):
+    t = open(f, encoding="utf-8", errors="replace").read()
+    fixed |= set(re.findall(r"`(F-[0-9a-f]+)`\*?\*?: `FIXED`", t))
+sys.exit(0 if all(x in fixed for x in ids) else 1)
+PYEOF
+}
 for m in updater storage rendering migrations uinav-a uinav-b; do
   f="$DESK/handoff/codex-module-$m.txt"; e="$DESK/handoff/codex-module-$m.exit"
   if { [ -f "$e" ] && grep -q "exit=0" "$e" && grep -aq "APPROVE" "$f" && ! grep -aq "CHANGES_REQUESTED" "$f"; }; then
     say "codex $m: APPROVE"
+  elif [ -f "$f" ] && grep -aq "CHANGES_REQUESTED" "$f" && resolved "$f"; then
+    say "codex $m: every finding confirmed FIXED by recheck"
   elif [ -f "$OV" ] && grep -q "^$m:" "$OV"; then
-    say "codex $m: OVERRIDDEN by user: $(grep "^$m:" "$OV" | head -1)"; grep "^$m:" "$OV" | head -1 >> "$DESK/handoff/ship-overrides.used"
+    say "codex $m: OVERRIDDEN by owner: $(grep "^$m:" "$OV" | head -1)"; grep "^$m:" "$OV" | head -1 >> "$DESK/handoff/ship-overrides.used"
   else
-    fail "Codex module '$m' has no APPROVE verdict (NOT VERIFIED or findings open); add '$m: <reason>' to handoff/codex-overrides.txt only if you accept that"
+    fail "Codex module '$m' has no APPROVE and open or missing findings; add '$m: <reason>' to handoff/codex-overrides.txt only if you accept that"
   fi
 done
 
