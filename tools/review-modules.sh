@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Runs the Codex module reviews one after another (never in parallel: the PC runs low on memory).
+# usage: bash tools/review-modules.sh storage rendering migrations uinav
+PY="C:/Users/reaan/Projects/ai-orchestrator/.venv/Scripts/python.exe"
+BR="C:/Users/reaan/Projects/ai-orchestrator/scripts/bridge_codex.py"
+OUT="C:/Users/reaan/OneDrive/Desktop/SAMSUNG - THE FRAME/handoff"
+TAIL=" At most 10 findings: ID, file:line, one-line reason, severity. Reproduce before reporting; say plainly what you could not verify."
+focus_for() {
+  case "$1" in
+    updater) echo "ONLY app/src/main/java/com/myframe/tv/data/ArtUpdater.kt: manifest source, parser, ContentGuard, scheduling, first sync, error classification, throttling, staged download.";;
+    storage) echo "ONLY storage paths: data/MediaRepository.kt (MediaImporter.store, retireDownloaded, deleteMedia, storageGate), data/ImageStore.kt (trimBorders, caches), and the 1 GB free-space reserve. Existing art must never be lost on a failed write.";;
+    rendering) echo "ONLY rendering and layout: core/FrameGeometry.kt, core/CoverPolicy.kt, core/PicturePolicy.kt, ui/viewer/Viewer.kt, data/FaceFinder.kt. Paintings cover 16:9 with no bars; photos with aspect >= 1.25 cover, others show whole over a blurred backdrop; no frame or mat by default.";;
+    migrations) echo "ONLY data and migrations: data/Db.kt (Room DAOs) and MediaRepository.seedDefaults one-time migrations artFullScreen14, noFrames14, wipeUnreviewed14, plus core/Models.kt serialization defaults. Old saved presets must still load; migrations run once and never delete favourites, collection members or bundled art.";;
+    uinav) echo "ONLY UI and navigation: ui/Browse.kt, ui/Manage.kt, ui/ArtStatus.kt, MainActivity.kt, MyFrameApp.kt (network callback and 30-minute loop). Remote-control focus traps, crashes, lifecycle leaks.";;
+  esac
+}
+for m in "$@"; do
+  rm -f "$OUT/codex-module-$m.exit"
+  "$PY" "$BR" review --worktree "C:/Projects/MyFrame" --timeout 1800 --focus "$(focus_for "$m")$TAIL" > "$OUT/codex-module-$m.txt" 2>&1
+  echo "exit=$?" > "$OUT/codex-module-$m.exit"
+done
