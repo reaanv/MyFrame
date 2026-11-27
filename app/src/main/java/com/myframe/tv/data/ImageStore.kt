@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.os.StatFs
 import android.util.LruCache
 import androidx.exifinterface.media.ExifInterface
 import com.myframe.tv.core.StickLimits
@@ -47,6 +48,9 @@ class ImageStore(private val context: Context) {
         full.get(k) ?: decode({ open(media) }, w, h, cover, limitPixels = true)?.let { trimBorders(it, if (media.kind == com.myframe.tv.core.MediaKind.ART) ART_INSET else 0f) }?.also { full.put(k, it) }
     }
 
+    private fun roomForThumb(): Boolean =
+        runCatching { StatFs(thumbDir.path).availableBytes }.getOrDefault(Long.MAX_VALUE) > StickLimits.STORAGE_RESERVE_BYTES + 2L * 1024 * 1024
+
     suspend fun thumb(media: Media): Bitmap? = withContext(decodeDispatcher) {
         val k = key(media)
         small.get(k)?.let { return@withContext it }
@@ -54,7 +58,10 @@ class ImageStore(private val context: Context) {
         val file = File(thumbDir, "$k.jpg")
         val cached = if (file.exists()) runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() else null
         val bmp = cached ?: decode({ open(media) }, THUMB, THUMB, cover = false)?.also { b ->
-            runCatching { file.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) } }
+            // A thumbnail is a convenience: skip the file when free space is down to the reserve, and never leave a partial one.
+            if (roomForThumb()) runCatching {
+                file.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+            }.onFailure { file.delete() }
         }
         bmp?.also { small.put(k, it) }
     }

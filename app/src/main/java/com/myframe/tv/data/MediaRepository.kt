@@ -240,8 +240,13 @@ class MediaImporter(
     suspend fun import(input: InputStream, displayName: String, origin: String, albumId: Long = 0): ImportResult =
         // Shared with deletion and retirement (see MediaRepository.storageGate): same hash, same file path.
         repo.storageGate.withLock { withContext(Dispatchers.IO) {
-            tmpDir.mkdirs()
-            val tmp = File.createTempFile("import", ".tmp", tmpDir)
+            val tmp = try {
+                tmpDir.mkdirs()
+                File.createTempFile("import", ".tmp", tmpDir)
+            } catch (e: IOException) {
+                runCatching { input.close() }
+                return@withContext ImportResult.Rejected(ImportResult.Reason.IO, e.message ?: "")
+            }
             try {
                 val digest = MessageDigest.getInstance("SHA-256")
                 var total = 0L
@@ -295,9 +300,10 @@ class MediaImporter(
                     ?: return ImportResult.Rejected(ImportResult.Reason.CORRUPT)
                 // Encode in memory first: the re-encoded JPEG can be larger than the original, and its real size
                 // is checked against the reserve BEFORE any byte reaches storage.
-                val encoded = java.io.ByteArrayOutputStream().also {
-                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it)
-                }.toByteArray()
+                val buffer = java.io.ByteArrayOutputStream()
+                val encodedOk = bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, buffer)
+                val encoded = buffer.toByteArray()
+                if (!encodedOk || encoded.isEmpty()) return ImportResult.Rejected(ImportResult.Reason.CORRUPT, "encode failed")
                 w = bmp.width
                 h = bmp.height
                 if (freeBytes() < encoded.size + RESERVE_BYTES) return ImportResult.Rejected(ImportResult.Reason.NO_SPACE)

@@ -97,12 +97,16 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 
 class Slide(val media: Media, val image: ImageBitmap, val blur: ImageBitmap?, val faces: List<NormRect>? = null) {
-    fun placement(whole: Boolean = false): PicturePolicy.Placement = media.placement(image.width, image.height, faces, whole)
+    fun placement(whole: Boolean = false, framed: Boolean = false): PicturePolicy.Placement = media.placement(image.width, image.height, faces, whole, framed)
 }
 
-private fun Media.placement(width: Int, height: Int, faces: List<NormRect>?, whole: Boolean): PicturePolicy.Placement {
+/** A frame or mat reshapes the opening, so face-safe cropping (computed for a full 16:9 screen) no longer holds. */
+private val FrameConfig.decorated: Boolean get() = frameThickness > 0.001f || mountThickness > 0.001f
+
+private fun Media.placement(width: Int, height: Int, faces: List<NormRect>?, whole: Boolean, framed: Boolean = false): PicturePolicy.Placement {
     val automatic = when {
         whole -> PicturePolicy.whole()
+        kind == MediaKind.PHOTO && framed -> PicturePolicy.whole()
         kind == MediaKind.PHOTO -> PicturePolicy.photo(width, height, faces)
         else -> PicturePolicy.art()
     }
@@ -115,7 +119,7 @@ private fun Media.placement(width: Int, height: Int, faces: List<NormRect>?, who
 @Composable
 fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Modifier, motion: () -> Float = { 0f }, whole: Boolean = false) {
     val frame = config.frame
-    val placement = slide.placement(whole)
+    val placement = slide.placement(whole, frame.decorated)
     Canvas(modifier.fillMaxSize()) {
         // The decoded bitmap is the truth: borders may have been trimmed, so its own proportions drive the layout.
         val srcW = slide.image.width
@@ -150,7 +154,7 @@ fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Mod
         val im = lay.image
         clipRect(o.left, o.top, o.right, o.bottom) {
             // Whole-photo placement keeps every edge visible, including during slow drift.
-            val zoom = if (placement.whole) 1f else 1f + 0.07f * motion()
+            val zoom = if (placement.whole || !slide.faces.isNullOrEmpty()) 1f else 1f + 0.07f * motion()
             scale(zoom, zoom, Offset(o.left + o.width * 0.5f, o.top + o.height * 0.45f)) {
                 drawImage(
                     slide.image, dstOffset = IntOffset(im.left.roundToInt(), im.top.roundToInt()),
@@ -216,8 +220,9 @@ fun FrameMoulding(frame: FrameConfig, modifier: Modifier = Modifier) {
 }
 
 private val TIME_STEPS = listOf(0, 10, 30, 60, 300, 900, 3600)
-private val CROP_STEPS = listOf(0.5f to 0.5f, 0.5f to 0f, 0.5f to 1f, 0f to 0.5f, 1f to 0.5f)
-private val CROP_NAMES = listOf("Centre", "Top", "Bottom", "Left", "Right")
+// (0.5, 0.5) means "automatic" (upper-third bias for portraits, face-safe for photos). A true centre is a hair away from it.
+private val CROP_STEPS = listOf(0.5f to 0.5f, 0.5f to 0.5001f, 0.5f to 0f, 0.5f to 1f, 0f to 0.5f, 1f to 0.5f)
+private val CROP_NAMES = listOf("Auto", "Centre", "Top", "Bottom", "Left", "Right")
 
 /**
  * Full-screen playback. With the menu closed nothing but the picture is on screen:
@@ -315,7 +320,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
 
         // Decode each picture at the size it is drawn inside its frame, not at screen size.
         fun sizeFor(m: Media): Pair<Int, Int> {
-            val placement = m.placement(m.width, m.height, null, whole)
+            val placement = m.placement(m.width, m.height, null, whole, eff.frame.decorated)
             return FrameGeometry.decodeSize(
                 w, h, m.width, m.height, eff.frame, placement.scale, placement.alignX, placement.alignY,
                 if (placement.whole) 1f else m.zoom, extra = if (config.kenBurns && !placement.whole) 1.07f else 1f,
@@ -341,7 +346,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
             }
             failures = 0
             val faces = if (m.kind == MediaKind.PHOTO) FaceFinder.find(m.id, bmp) else null
-            val placement = m.placement(bmp.width, bmp.height, faces, whole)
+            val placement = m.placement(bmp.width, bmp.height, faces, whole, eff.frame.decorated)
             val blur = if (placement.blurBackdrop || eff.blurBackground) graph.images.blurred(m)?.asImageBitmap() else null
             val previous = front
             if (previous?.media?.id != m.id) back = previous
@@ -414,7 +419,12 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
         Box(
             Modifier.fillMaxSize().background(Color(config.frame.backgroundColor))
                 .focusRequester(rootFocus).focusable().onPreviewKeyEvent(::onKey)
-                .graphicsLayer { translationX = shift.first.toFloat(); translationY = shift.second.toFloat() },
+                .graphicsLayer {
+                    translationX = shift.first.toFloat(); translationY = shift.second.toFloat()
+                    // Overscan just enough that the shifted picture still covers every edge of the screen.
+                    val s = 1f + 2f * maxOf(kotlin.math.abs(shift.first) / size.width, kotlin.math.abs(shift.second) / size.height)
+                    scaleX = s; scaleY = s
+                },
         ) {
             val f = front
             val b = back
@@ -478,7 +488,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                         PillButton("Favourite", { patch(m.copy(favorite = !m.favorite)) }, selected = m.favorite, icon = Glyph.HEART)
                         PillButton(if (config.autoAdvance) "Hold" else "Resume", { change { it.copy(autoAdvance = !it.autoAdvance) } }, selected = !config.autoAdvance, icon = Glyph.HOLD)
                         PillButton("Time: " + formatDuration(m.durationSec), { patch(m.copy(durationSec = TIME_STEPS[(TIME_STEPS.indexOf(m.durationSec) + 1).mod(TIME_STEPS.size)])) })
-                        if (f?.placement(whole)?.scale == ScaleMode.FILL) {
+                        if (f?.placement(whole, config.frame.decorated)?.scale == ScaleMode.FILL) {
                             val i = CROP_STEPS.indexOfFirst { it.first == m.alignX && it.second == m.alignY }.coerceAtLeast(0)
                             PillButton("Crop: " + CROP_NAMES[i], { CROP_STEPS[(i + 1) % CROP_STEPS.size].let { (x, y) -> patch(m.copy(alignX = x, alignY = y)) } })
                         }
