@@ -55,18 +55,25 @@ adb shell input keyevent KEYCODE_HOME </dev/null; sleep 2
 adb shell input keyevent KEYCODE_DPAD_RIGHT </dev/null; sleep 1; adb shell input keyevent KEYCODE_DPAD_CENTER </dev/null; sleep 4
 adb shell input keyevent KEYCODE_DPAD_CENTER </dev/null; sleep 8   # Start slideshow
 for i in $(seq 1 9); do adb exec-out screencap -p > "$OUT/photo-$i.png"; adb shell input keyevent KEYCODE_DPAD_RIGHT </dev/null; sleep 3.5; done
-python - <<'EOF' || bad "flat white or grey edge band found in a photo frame"
+python - <<'EOF' || bad "photo slideshow not proven: test slides missing, or a flat white/grey edge band"
 from PIL import Image, ImageStat
 import glob, sys, os
 D = "C:/Users/reaan/OneDrive/Desktop/SAMSUNG - THE FRAME/stick-backup/final/"
 bad = []
+shown = 0
 for p in sorted(glob.glob(D + "photo-*.png")):
     im = Image.open(p).convert("RGB"); w, h = im.size; b = max(4, int(0.02 * min(w, h)))
+    # A frame counts as a test slide only if the test pictures' magenta outline is really on screen (a menu or another
+    # app would otherwise pass the edge check by accident). Thumbnails in a grid stay well under this share.
+    px = im.resize((640, 360), Image.NEAREST).getdata()
+    magenta = sum(1 for r, g, bl in px if r > 90 and bl > 90 and g < 60 and abs(r - bl) < 60) / (640 * 360)
+    if magenta > 0.008: shown += 1
     for k, r in {"top": (0, 0, w, b), "bottom": (0, h - b, w, h), "left": (0, 0, b, h), "right": (w - b, 0, w, h)}.items():
         c = im.crop(r); L = ImageStat.Stat(c.convert("L")); rgb = ImageStat.Stat(c)
         if L.stddev[0] < 4 and L.mean[0] >= 90 and max(rgb.mean) - min(rgb.mean) < 25: bad.append((os.path.basename(p), k))
+print("test slides seen:", shown, "of 9 frames (need 6)")
 print("edge check:", bad or "no flat white/grey band in 9 frames")
-sys.exit(1 if bad else 0)
+sys.exit(1 if bad or shown < 6 else 0)
 EOF
 say "photo frames saved to $OUT (open photo-*.png and look at them)"
 
@@ -74,7 +81,7 @@ say "-- remove test photos"
 adb shell am force-stop com.myframe.tv </dev/null
 for u in $(q "select uri from media where fileName like 'zz-proof-%'"); do adb shell "rm -f '$u'" </dev/null; done
 q "delete from media where fileName like 'zz-proof-%'" >/dev/null
-adb shell "rm -f /sdcard/Android/data/com.myframe.tv/files/inbox/zz-proof-*.jpg" </dev/null
+adb shell "rm -f /sdcard/Android/data/com.myframe.tv/files/inbox/zz-proof-*.jpg /sdcard/Android/data/com.myframe.tv/files/inbox/art-manifest.json" </dev/null
 
 say "-- reboot test"
 adb reboot </dev/null; sleep 70
