@@ -9,7 +9,9 @@ TMPD="$(cygpath -m "${TEMP:-/tmp}")"
 DESK="C:/Users/reaan/OneDrive/Desktop/SAMSUNG - THE FRAME"
 OUT="$DESK/stick-backup/final"
 APK="$REPO/app/build/outputs/apk/release/app-release.apk"
-IP=192.168.68.104:5555
+# The box gets its address from the router, so it can move. Override with:  STICK=<ip>:5555 bash tools/device-proof.sh
+IP="${STICK:-192.168.68.100:5555}"
+export ANDROID_SERIAL="$IP"
 DB=/data/data/com.myframe.tv/databases/myframe.db
 mkdir -p "$OUT"; rm -f "$OUT"/*.png "$DESK/handoff/device-proof.ok"
 R="$OUT/proof-report.txt"; : > "$R"
