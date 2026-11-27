@@ -104,11 +104,12 @@ else
   say "WARNING: SKIP_DEVICE=1, release notes will say on-device proof was not run for this build"
 fi
 
-# 8. Codex verdicts must not be CHANGES_REQUESTED
-for f in "$DESK"/handoff/codex-module-*.txt; do
-  [ -f "$f" ] || continue
-  grep -aq "CHANGES_REQUESTED" "$f" && fail "open Codex findings in $(basename "$f")"
+# 8. every Codex module must have an APPROVE verdict (exit 0); empty or failed runs are NOT VERIFIED and block the release
+for m in updater storage rendering migrations uinav; do
+  f="$DESK/handoff/codex-module-$m.txt"; e="$DESK/handoff/codex-module-$m.exit"
+  { [ -f "$e" ] && grep -q "exit=0" "$e" && grep -aq "APPROVE" "$f" && ! grep -aq "CHANGES_REQUESTED" "$f"; } || fail "Codex module '$m' has no APPROVE verdict (NOT VERIFIED or findings open)"
 done
+say "codex: all five modules APPROVE"
 
 say "ALL GATES PASSED for $VERSION"
 [ "$MODE" = "deploy" ] || { say "check mode: nothing pushed"; exit 0; }
