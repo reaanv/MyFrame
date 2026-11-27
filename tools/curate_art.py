@@ -288,5 +288,93 @@ def cmd_candidates():
     print("candidates:", len(uniq), "->", WORK / "candidates.json")
 
 
+GATE_MIN, GATE_MAX = 1.4, 2.3   # wide enough for 16:9 with a little crop; anything else is a poor fit for the TV
+KEY_PARAM = re.compile(r"[?&](key|apikey|api_key|wskey|token|access_token|secret)=", re.I)
+
+
+def cmd_sheets():
+    """Contact sheets of every thumbnail whose shape can fill the screen; the review is done by eye."""
+    from PIL import Image, ImageDraw
+    items = json.loads((WORK / "candidates-clean.json").read_text(encoding="utf-8"))
+    tdir = WORK / "thumbs"
+    review = WORK / "review"
+    review.mkdir(exist_ok=True)
+    index, n = [], 0
+    for c in items:
+        out = tdir / (re.sub(r"[^A-Za-z0-9_-]", "_", c["source"] + "_" + c["id"])[:120] + ".jpg")
+        if not out.exists():
+            continue
+        with Image.open(out) as im:
+            aspect = im.size[0] / im.size[1]
+        if not (GATE_MIN <= aspect <= GATE_MAX):
+            continue
+        n += 1
+        index.append({"n": n, "source": c["source"], "id": c["id"], "title": c.get("title", ""), "artist": c.get("artist", ""),
+                      "thumb": str(out), "aspect": round(aspect, 3)})
+    (review / "index.json").write_text(json.dumps(index, indent=1, ensure_ascii=False), encoding="utf-8")
+    cols, rows, cell = 4, 4, 300
+    for s in range(0, len(index), cols * rows):
+        page = index[s:s + cols * rows]
+        sheet = Image.new("RGB", (cols * cell, rows * (cell + 22)), (24, 24, 24))
+        d = ImageDraw.Draw(sheet)
+        for k, e in enumerate(page):
+            x, y = (k % cols) * cell, (k // cols) * (cell + 22)
+            with Image.open(e["thumb"]) as im:
+                im = im.copy()
+            im.thumbnail((cell - 6, cell - 6))
+            sheet.paste(im, (x + 3, y + 3))
+            d.text((x + 4, y + cell - 2), f"#{e['n']}  {e['source'][:4]}  {e['title'][:34]}", fill=(255, 230, 120))
+        sheet.save(review / f"sheet-{s // (cols * rows) + 1:02d}.jpg", quality=85)
+    print(f"{len(index)} thumbnails in gate {GATE_MIN}-{GATE_MAX}; sheets in {review}")
+
+
+def cmd_manifest():
+    """Writes site/public/art-manifest.json from keepers.txt ("<n> <kind>" per line, kinds from ManifestParser)."""
+    index = {e["n"]: e for e in json.loads((WORK / "review" / "index.json").read_text(encoding="utf-8"))}
+    items = json.loads((WORK / "candidates-clean.json").read_text(encoding="utf-8"))
+    by_key = {(c["source"], c["id"]): c for c in items}
+    out, seen, dropped = [], set(), []
+    for line in (WORK / "review" / "keepers.txt").read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) != 2 or not parts[0].isdigit():
+            continue
+        e = index.get(int(parts[0]))
+        kind = parts[1]
+        if e is None or kind not in ("abstract", "pattern", "landscape"):
+            dropped.append((line, "bad index or kind"))
+            continue
+        c = by_key.get((e["source"], e["id"]))
+        if c is None or not c.get("image", "").startswith("https://") or KEY_PARAM.search(c["image"]):
+            dropped.append((line, "no safe https image url"))
+            continue
+        if SENSITIVE.search(" ".join([c.get("title", ""), c.get("artist", ""), c.get("category", "")])):
+            dropped.append((line, "content keyword"))
+            continue
+        lic = c.get("licence") or ""
+        if not re.match(r"^(cc0|public domain|pd)\b", lic, re.I):
+            dropped.append((line, f"licence not PD/CC0: {lic}"))
+            continue
+        key = (c["source"], c["id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({
+            "id": re.sub(r"[^A-Za-z0-9_-]", "_", c["source"] + "_" + c["id"])[-80:],
+            "title": c.get("title", "")[:200], "artist": c.get("artist", "")[:200], "year": str(c.get("year", ""))[:20],
+            "source": c["source"], "licence": lic, "credit": c.get("credit", "")[:300], "url": c["image"],
+            "width": int(e.get("width") or 0) or 1, "height": int(e.get("height") or 0) or 1, "kind": kind,
+        })
+    dest = pathlib.Path(__file__).resolve().parent.parent / "site" / "public" / "art-manifest.json"
+    dest.write_text(json.dumps({"version": 1, "items": out}, indent=1, ensure_ascii=False), encoding="utf-8")
+    from collections import Counter
+    print("manifest items:", len(out), "->", dest)
+    print("by source:", dict(Counter(i["source"] for i in out)))
+    print("by kind:", dict(Counter(i["kind"] for i in out)))
+    print("dropped:", len(dropped))
+    for line, why in dropped:
+        print("  ", line, "-", why)
+
+
 if __name__ == "__main__":
-    {"candidates": cmd_candidates, "clean": cmd_clean, "thumbs": cmd_thumbs}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()
+    {"candidates": cmd_candidates, "clean": cmd_clean, "thumbs": cmd_thumbs,
+     "sheets": cmd_sheets, "manifest": cmd_manifest}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()
