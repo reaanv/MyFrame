@@ -82,12 +82,14 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        applySetupExtras(intent)
+        // Setup extras come from an adb launch. Apply them once, on a genuine start, never when the system recreates the activity.
+        if (savedInstanceState == null) applySetupExtras(intent)
         setContent { App() }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         applySetupExtras(intent)
     }
 
@@ -98,6 +100,15 @@ class MainActivity : ComponentActivity() {
      */
     private fun applySetupExtras(intent: android.content.Intent?) {
         intent ?: return
+        // Applied below, then removed, so a later recreation cannot replay old values over changes made in Settings.
+        val hadHome = intent.hasExtra(EXTRA_HOME); val hadBoot = intent.hasExtra(EXTRA_BOOT)
+        try { applyExtras(intent) } finally {
+            if (hadHome) intent.removeExtra(EXTRA_HOME)
+            if (hadBoot) intent.removeExtra(EXTRA_BOOT)
+        }
+    }
+
+    private fun applyExtras(intent: android.content.Intent) {
         if (intent.hasExtra(EXTRA_HOME)) com.myframe.tv.system.HomeRole.setEnabled(this, intent.getBooleanExtra(EXTRA_HOME, false))
         if (intent.hasExtra(EXTRA_BOOT)) {
             val on = intent.getBooleanExtra(EXTRA_BOOT, false)
