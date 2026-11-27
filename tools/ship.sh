@@ -10,7 +10,8 @@
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 export JAVA_HOME="${JAVA_HOME:-C:/Program Files/Android/Android Studio/jbr}"
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# pwd -W gives a C:/ path: with path conversion off, Windows tools cannot open /c/... paths.
+REPO="$(cd "$(dirname "$0")/.." && pwd -W)"
 DESK="C:/Users/reaan/OneDrive/Desktop/SAMSUNG - THE FRAME"
 LOG="$DESK/handoff/ship-last.log"
 APK="$REPO/app/build/outputs/apk/release/app-release.apk"
@@ -20,6 +21,7 @@ cd "$REPO"
 : > "$LOG"
 say() { echo "$*" | tee -a "$LOG"; }
 fail() { say "GATE FAILED: $*"; exit 1; }
+trap 'say "GATE FAILED: unexpected error at line $LINENO of ship.sh"' ERR
 
 VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
 CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)

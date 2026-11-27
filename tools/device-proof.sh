@@ -4,7 +4,8 @@
 # a reboot, and writes handoff/device-proof.ok containing the APK's SHA-256 only if everything passed.
 set -uo pipefail
 export MSYS_NO_PATHCONV=1
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/.." && pwd -W)"
+TMPD="$(cygpath -m "${TEMP:-/tmp}")"
 DESK="C:/Users/reaan/OneDrive/Desktop/SAMSUNG - THE FRAME"
 OUT="$DESK/stick-backup/final"
 APK="$REPO/app/build/outputs/apk/release/app-release.apk"
@@ -47,7 +48,7 @@ for n, (w, h) in {"4x3": (1600, 1200), "3x2": (1800, 1200), "16x9": (1920, 1080)
     im.save(os.path.join(d, f"zz-proof-{n}.jpg"), quality=88)
 EOF
 adb shell mkdir -p /sdcard/Android/data/com.myframe.tv/files/inbox </dev/null
-for f in "$TEMP"/myframe-testphotos/zz-proof-*.jpg; do adb push "$f" /sdcard/Android/data/com.myframe.tv/files/inbox/ >/dev/null; done
+for f in "$TMPD"/myframe-testphotos/zz-proof-*.jpg; do adb push "$f" /sdcard/Android/data/com.myframe.tv/files/inbox/ >/dev/null; done
 adb shell am force-stop com.myframe.tv </dev/null; adb shell am start -n com.myframe.tv/.MainActivity </dev/null >/dev/null; sleep 20
 [ "$(q "select count(*) from media where fileName like 'zz-proof-%'")" = "7" ] || bad "test photos not imported"
 adb shell input keyevent KEYCODE_HOME </dev/null; sleep 2
