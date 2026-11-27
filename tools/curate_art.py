@@ -362,8 +362,20 @@ def cmd_manifest():
             "id": re.sub(r"[^A-Za-z0-9_-]", "_", c["source"] + "_" + c["id"])[-80:],
             "title": c.get("title", "")[:200], "artist": c.get("artist", "")[:200], "year": str(c.get("year", ""))[:20],
             "source": c["source"], "licence": lic, "credit": c.get("credit", "")[:300], "url": c["image"],
-            "width": int(e.get("width") or 0) or 1, "height": int(e.get("height") or 0) or 1, "kind": kind,
+            "width": 0, "height": 0, "kind": kind,
         })
+    # Real pixel sizes come from the picture itself; an item that cannot be fetched is left out rather than guessed.
+    from PIL import Image
+    import io
+    Image.MAX_IMAGE_PIXELS = None
+    sized = []
+    for it in out:
+        try:
+            it["width"], it["height"] = Image.open(io.BytesIO(get(it["url"], pause=0.5, retries=4))).size
+            sized.append(it)
+        except Exception as ex:
+            dropped.append((it["id"], f"image could not be read: {str(ex)[:60]}"))
+    out = sized
     dest = pathlib.Path(__file__).resolve().parent.parent / "site" / "public" / "art-manifest.json"
     dest.write_text(json.dumps({"version": 1, "items": out}, indent=1, ensure_ascii=False), encoding="utf-8")
     from collections import Counter
