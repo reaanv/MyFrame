@@ -17,8 +17,8 @@ android {
         // API 26 also supports older TV sticks without shipping a replacement OS.
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.3.0"
+        versionCode = 7
+        versionName = "1.4.0"
     }
 
     // The release key lives outside git: keystore.properties (storeFile, storePassword, keyAlias, keyPassword)

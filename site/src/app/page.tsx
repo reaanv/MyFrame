@@ -56,7 +56,7 @@ export default function Home() {
             </Reveal>
             <HeroFrame>
               <div className="frame-shadow overflow-hidden rounded-xl border-8 border-[oklch(0.12_0.005_60)] bg-black">
-                <Image src="/img/home.webp" alt="MyFrame home screen: a painting behind tiles for Art Mode, Photos, Mixed, Albums, YouTube, Spotify, YT Music, All Apps and Settings" width={1280} height={720} priority sizes="(min-width: 1024px) 55vw, 100vw" className="h-auto w-full" />
+                <Image src="/img/home.webp" alt="MyFrame home screen: a painting behind tiles for Art Mode, Photos, Mixed, Albums, YouTube, Apple Music, YT Music, All Apps and Settings" width={1280} height={720} priority sizes="(min-width: 1024px) 55vw, 100vw" className="h-auto w-full" />
               </div>
             </HeroFrame>
           </div>
@@ -71,7 +71,7 @@ export default function Home() {
             </Reveal>
             <Stagger className="mt-16 grid gap-4 sm:grid-cols-3">
               {[
-                { icon: Palette, title: "Real frames", body: "Choose frame wood, mount and timing per preset." },
+                { icon: Palette, title: "Fills the screen", body: "No frame and no mat by default. Pictures cover the whole TV; a frame is an option." },
                 { icon: Wifi, title: "Phone upload", body: "Send photos over home Wi-Fi. No app, no cloud." },
                 { icon: Cpu, title: "Built for 2 GB", body: "Memory caps leave room for Android and music." },
               ].map(({ icon: Icon, title, body }) => (
@@ -95,7 +95,7 @@ export default function Home() {
             <SectionTitle
               eyebrow="Music and apps"
               title="Opens your apps. Never bundles them."
-              lede="The tiles open the real Spotify, YouTube Music and YouTube apps installed on the stick. When one is missing, the tile tells you and offers its Google Play page."
+              lede="The tiles open the real apps installed on the stick: Sala Sound for Apple Music, YouTube Music and YouTube. When one is missing, the tile tells you and offers its Google Play page."
             />
             <div className="grid gap-8 lg:grid-cols-[1fr_1fr]">
               <Stagger className="grid gap-4">
@@ -119,7 +119,7 @@ export default function Home() {
               <Reveal delay={0.1}>
                 <MissingAppDemo />
                 <p className="mt-4 text-sm text-muted-foreground">
-                  Why not include them? They belong to Spotify and Google, and Android does not let one app silently install another. The Play Store keeps them signed and up to date.
+                  Why not include them? They belong to other companies, and Android does not let one app silently install another. The Play Store keeps them signed and up to date.
                 </p>
               </Reveal>
             </div>
@@ -277,7 +277,7 @@ export default function Home() {
         <div className="mx-auto max-w-6xl px-5 text-sm text-muted-foreground">
           <Separator className="mb-6 hidden" />
           <p>
-            Paintings: The Metropolitan Museum of Art, Open Access (CC0). Typeface in the app: Cormorant Garamond (SIL OFL 1.1). MyFrame is not affiliated with Samsung, Xiaomi, Google, Spotify or The Met.
+            Paintings and patterns: public-domain and CC0 collections of the Smithsonian, Europeana and Wikimedia Commons, plus The Metropolitan Museum of Art (bundled, CC0); credits are in the app. Typeface in the app: Cormorant Garamond (SIL OFL 1.1). MyFrame is not affiliated with Samsung, Xiaomi, Google, Apple, Spotify or any museum.
           </p>
         </div>
       </footer>

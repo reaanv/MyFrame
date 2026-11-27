@@ -59,4 +59,25 @@ class ManifestTest {
             assertTrue(t, ContentGuard.allowed(t, "Robert S. Duncanson"))
         }
     }
+
+    @Test fun jsonNullAndNonStringRequiredFieldsAreRejected() {
+        val nulls = """{"id":null,"title":null,"artist":"A","year":"1","source":null,"licence":"CC0","credit":"c","url":"https://e.org/a.jpg","width":10,"height":10,"kind":"landscape"}"""
+        assertTrue(ManifestParser.parse("""{"items":[$nulls]}""").isEmpty())
+        val numbers = """{"id":5,"title":"T","artist":"A","year":"1","source":"s","licence":"CC0","credit":"c","url":"https://e.org/a.jpg","width":10,"height":10,"kind":"landscape"}"""
+        assertTrue(ManifestParser.parse("""{"items":[$numbers]}""").isEmpty())
+    }
+
+    @Test fun malformedIsNullButValidEmptyIsEmpty() {
+        for (bad in listOf("", "not json", "{", "[]", "{}", """{"items":5}""", "null")) {
+            org.junit.Assert.assertNull("'$bad'", ManifestParser.parseOrNull(bad))
+        }
+        assertEquals(emptyList<Any>(), ManifestParser.parseOrNull("""{"version":1,"items":[]}"""))
+    }
+
+    @Test fun manifestFormatProblemIsClassifiedAsServerSideNotInternet() {
+        assertEquals(com.myframe.tv.data.UpdateProblem.MUSEUMS_DOWN,
+            com.myframe.tv.data.ArtUpdater.classify(com.myframe.tv.data.ArtUpdater.ManifestFormatException("x")))
+        assertEquals(com.myframe.tv.data.UpdateProblem.NO_INTERNET,
+            com.myframe.tv.data.ArtUpdater.classify(java.io.IOException("x")))
+    }
 }

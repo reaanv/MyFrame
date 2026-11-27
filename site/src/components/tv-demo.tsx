@@ -5,7 +5,7 @@ import { Music2, Play, Store, X } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 
-type App = "Spotify" | "YouTube Music"
+type App = "Apple Music" | "YouTube Music"
 
 /**
  * A small, honest re-creation of what the TV shows when a music app is missing:
@@ -14,7 +14,7 @@ type App = "Spotify" | "YouTube Music"
 export function MissingAppDemo() {
   const [open, setOpen] = useState<App | null>(null)
   const tiles: { name: App; label: string }[] = [
-    { name: "Spotify", label: "Spotify" },
+    { name: "Apple Music", label: "Apple Music" },
     { name: "YouTube Music", label: "YT Music" },
   ]
 

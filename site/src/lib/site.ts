@@ -1,5 +1,5 @@
 // Every fact on the site comes from here. Keep it in step with the app and PROJECT_STATUS.md.
-export const VERSION = "1.1.2"
+export const VERSION = "1.4.0"
 export const REPO = "https://github.com/reaanv/MyFrame"
 export const APK_URL = `${REPO}/releases/latest/download/MyFrame.apk`
 export const RELEASE_URL = `${REPO}/releases/latest`
@@ -17,20 +17,20 @@ export const FEATURES: { key: string; title: string; body: string; shot: Shot }[
   {
     key: "art",
     title: "Art Mode",
-    body: "22 public-domain paintings from The Met, shown in frames and mounts. More arrive over Wi-Fi, a few each day.",
-    shot: { src: "/img/art-viewer.webp", alt: "Van Gogh's Irises in a black frame with a cream mount" },
+    body: "Paintings fill the whole screen, with no frame and no mat. Landscapes, seascapes and intricate detail from public-domain collections, picked by hand. New ones arrive over Wi-Fi from a reviewed list while the oldest drift out, so the wall keeps changing.",
+    shot: { src: "/img/art-viewer.webp", alt: "A full-screen painting with no frame" },
   },
   {
     key: "photos",
     title: "My Photos",
-    body: "Your own pictures: albums, favourites, a hand-picked set or a slideshow.",
+    body: "Your own pictures: albums, favourites, a hand-picked set or a slideshow. Landscape photos fill the screen; portraits and squares show whole over a soft, blurred copy of themselves. No white mat, no border.",
     shot: { src: "/img/select-photos.webp", alt: "My Photos screen with three pictures selected" },
   },
   {
     key: "mixed",
     title: "Mixed",
-    body: "Paintings and photos together, saved as presets with their own frame and timing.",
-    shot: { src: "/img/frame-editor.webp", alt: "Frame and mount editor with a live preview" },
+    body: "Paintings and photos together, saved as presets with their own timing. A frame is an option, off by default.",
+    shot: { src: "/img/frame-editor.webp", alt: "Slideshow options with a live preview" },
   },
   {
     key: "albums",
@@ -42,14 +42,14 @@ export const FEATURES: { key: string; title: string; body: string; shot: Shot }[
 
 export const APPS = [
   {
-    name: "Spotify",
-    body: "Opens the Spotify TV app. Start a playlist, press Home, and go back to your pictures.",
-    note: "Music while art is on screen is untested on real hardware.",
+    name: "Apple Music",
+    body: "Opens Sala Sound, an Apple Music player for TV from the Google Play Store. Start music, press Home, and go back to your pictures.",
+    note: "Sala Sound is a third-party app. It needs an Apple Music subscription, and MyFrame has not verified its sign-in or playback.",
   },
   {
     name: "YouTube Music",
-    body: "Opens YouTube Music, or the Music menu inside YouTube when it has no app of its own.",
-    note: "On TV it runs inside YouTube and may stop when you leave it.",
+    body: "Opens the YouTube Music app when it is installed, or the Music menu inside YouTube when it is not.",
+    note: "YouTube Music is not available in every country's Play Store.",
   },
   {
     name: "YouTube",
@@ -83,18 +83,19 @@ export const LIMITS = [
   { label: "Picture decoding", value: "Full HD, even on 4K output" },
   { label: "New photos", value: "Resized to a 1920-pixel long edge" },
   { label: "Storage", value: "Imports stop before the last 1 GB" },
+  { label: "New paintings", value: "From MyFrame's reviewed list: up to 150 on first sync, then 30 a day; keeps up to 1000" },
 ]
 
 export const UNTESTED = [
-  "Tested on the Android TV emulator (Android 12, 2 GB RAM). Not yet tested on a physical Xiaomi stick.",
-  "Spotify playing while art is shown is untested on real hardware.",
-  "YouTube Music on TV runs inside YouTube and may stop when you leave it.",
+  "Tested on an Android TV emulator (Android 12, 2 GB RAM) and on one real Android 10 TV box (2 GB RAM, 32-bit) on a 1080p TV.",
+  "Music playing while art is shown depends on the music app and the TV box, and is untested here.",
+  "Set the TV's Picture Size to Screen Fit, or the TV itself may crop the edges.",
 ]
 
 export const FAQ = [
   {
-    q: "Can MyFrame come with Spotify and YouTube Music built in?",
-    a: "No. Those apps belong to Spotify and Google, and Android does not let one app silently install another. MyFrame opens the real apps. If one is missing, its tile says so and offers a button that opens its Google Play page.",
+    q: "Can MyFrame come with music apps built in?",
+    a: "No. Those apps belong to other companies, and Android does not let one app silently install another. MyFrame opens the real apps. If one is missing, its tile says so and offers a button that opens its Google Play page.",
   },
   {
     q: "Does this replace Android on the stick?",

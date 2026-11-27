@@ -158,11 +158,15 @@ class ArtUpdater(
     /** True until one run has succeeded with this version of the app, so an update fills the frame straight away. */
     private fun firstSyncPending(): Boolean = prefs.getInt("syncedVersion", 0) != com.myframe.tv.BuildConfig.VERSION_CODE
 
+    /** Set by fetchNew: the art list was readable and offered at least one picture. */
+    @Volatile private var sawItems = false
+
     private suspend fun attempt(): Outcome {
+        sawItems = false
         if (!hasNetwork()) return Failure(UpdateProblem.NO_NETWORK)
         val first = firstSyncPending()
         val outcome = fetchNew(if (first) FIRST_SYNC_PER_RUN else MAX_PER_RUN)
-        if (first && outcome is Added) prefs.edit().putInt("syncedVersion", com.myframe.tv.BuildConfig.VERSION_CODE).apply()
+        if (first && outcome is Added && sawItems) prefs.edit().putInt("syncedVersion", com.myframe.tv.BuildConfig.VERSION_CODE).apply()
         return outcome
     }
 
@@ -182,11 +186,12 @@ class ArtUpdater(
         val ready = sources.filter { blockedUntil(it.name) <= System.currentTimeMillis() }
         if (ready.isEmpty()) return@withContext Failure(UpdateProblem.MUSEUMS_DOWN, "The art server asked MyFrame to wait before asking again.")
         val batches = ready.shuffled().mapNotNull { source ->
-            runCatching { source.batch(net, CANDIDATES).map { source.name to it } }
+            runCatching { source.batch(net, CANDIDATES).map { source.name to it }.also { (source as? ManifestSource)?.remoteError?.let { e -> noteThrottle(source.name, e) } } }
                 .onFailure { errors += it; noteThrottle(source.name, it); android.util.Log.w("MyFrame", "${source.name} unavailable", it) }
                 .getOrNull()
         }
         if (batches.isEmpty()) return@withContext Failure(classifyAll(errors), errors.firstOrNull()?.message.orEmpty())
+        sawItems = batches.any { it.isNotEmpty() }
 
         var added = 0
         var downloadErrors = 0
@@ -210,19 +215,23 @@ class ArtUpdater(
             // Stage the download in a temp file and check it: a usable JPEG/PNG/WebP that is not already here.
             // Only a picture that passes all of that may cause anything to be retired.
             val staged = File(context.cacheDir, "art-pending.tmp")
-            val fetched = try { stageImage(c.imageUrl, staged) } catch (e: Exception) { failed(source, e); false }
+            val fetched = try { stageImage(c.imageUrl, staged) } catch (e: ImageTooLarge) { false } catch (e: Exception) { failed(source, e); false }
             if (!fetched) { staged.delete(); continue }
             if (!usablePicture(staged)) { staged.delete(); continue }
             if (repo.media.bySha(sha256Hex(staged)) != null) { staged.delete(); continue }
-            // Short of space: make room by retiring the oldest unprotected downloads, now that the picture is verified.
-            if (lowOnSpace()) makeRoom()
+            // Nothing is retired yet. Old paintings are only retired if the importer itself reports it has no space,
+            // and then the import is tried once more; a failed write for any other reason never shrinks the library.
             if (!hasRoom()) {
                 staged.delete()
                 if (added == 0) return@withContext Failure(if (lowOnSpace()) UpdateProblem.STORAGE_FULL else UpdateProblem.ALL_PROTECTED)
                 break
             }
             val result = try {
-                importer.import(FileInputStream(staged), "${c.title}.jpg", "art")
+                var r = importer.import(FileInputStream(staged), "${c.title}.jpg", "art")
+                if (r is ImportResult.Rejected && r.reason == ImportResult.Reason.NO_SPACE && makeRoom()) {
+                    r = importer.import(FileInputStream(staged), "${c.title}.jpg", "art")
+                }
+                r
             } finally {
                 staged.delete()
             }
@@ -241,7 +250,7 @@ class ArtUpdater(
                 is ImportResult.Rejected -> when (result.reason) {
                     // The connection broke while the picture was arriving: a network failure, not a bad picture.
                     ImportResult.Reason.IO -> failed(source, IOException(result.detail.ifBlank { "Download interrupted" }))
-                    ImportResult.Reason.NO_SPACE -> if (!makeRoom()) {
+                    ImportResult.Reason.NO_SPACE -> {
                         if (added == 0) return@withContext Failure(UpdateProblem.STORAGE_FULL)
                         break
                     }
@@ -271,7 +280,7 @@ class ArtUpdater(
                     val n = input.read(buf)
                     if (n < 0) break
                     total += n
-                    if (total > MAX_IMAGE_BYTES) throw IOException("Image too large")
+                    if (total > MAX_IMAGE_BYTES) throw ImageTooLarge()
                     out.write(buf, 0, n)
                 }
             }
@@ -419,6 +428,12 @@ class ArtUpdater(
     /** A museum answered with an HTTP error. [retryAfterSec] is its Retry-After header, when it sent one in seconds. */
     class HttpError(val code: Int, val retryAfterSec: Long? = null) : IOException("HTTP $code")
 
+    /** The art list could not be understood. Not a connection problem: the list or its server is at fault. */
+    class ManifestFormatException(message: String) : IOException(message)
+
+    /** A picture is larger than any painting needs to be. It is skipped quietly; it is not a network failure. */
+    private class ImageTooLarge : Exception("Image too large")
+
     /** Small HTTP helper shared by the sources. */
     class Net {
         fun open(url: String, readTimeout: Int = 15_000, headers: Map<String, String> = emptyMap()): HttpURLConnection {
@@ -493,7 +508,7 @@ class ArtUpdater(
         /** Maps a network failure to something the user can act on. */
         fun classify(e: Throwable): UpdateProblem = when (e) {
             is UnknownHostException, is ConnectException, is NoRouteToHostException, is SocketTimeoutException, is SSLException -> UpdateProblem.NO_INTERNET
-            is HttpError -> UpdateProblem.MUSEUMS_DOWN
+            is HttpError, is ManifestFormatException -> UpdateProblem.MUSEUMS_DOWN
             is IOException -> UpdateProblem.NO_INTERNET
             is org.json.JSONException -> UpdateProblem.MUSEUMS_DOWN
             else -> UpdateProblem.UNKNOWN
@@ -538,22 +553,26 @@ data class ManifestItem(
 
 /** Reads art-manifest.json. Anything malformed, empty or unsafe yields fewer (or no) items, never an exception. */
 object ManifestParser {
+    /** Lenient form for callers that do not care why nothing came back: bad input gives an empty list. */
+    fun parse(text: String): List<ManifestItem> = parseOrNull(text) ?: emptyList()
+
     val KINDS = setOf("abstract", "pattern", "landscape")
     private val LICENCE = Regex("^(cc0|public domain|pd)\\b", RegexOption.IGNORE_CASE)
     private val KEY_PARAM = Regex("[?&](key|apikey|api_key|wskey|token|access_token|secret)=", RegexOption.IGNORE_CASE)
 
-    fun parse(text: String): List<ManifestItem> {
+    /** Items that passed every check, or null when [text] is not an art list at all (bad JSON, no "items" array). */
+    fun parseOrNull(text: String): List<ManifestItem>? {
         val array = try {
             AppJson.parseToJsonElement(text).jsonObject["items"]?.jsonArray
         } catch (e: Exception) {
             null
-        } ?: return emptyList()
+        } ?: return null
         val seen = HashSet<String>()
         val out = ArrayList<ManifestItem>()
         for (el in array) {
             val o = (el as? kotlinx.serialization.json.JsonObject) ?: continue
-            fun str(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty().trim()
-            fun num(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
+            fun str(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty().trim()
+            fun num(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull() ?: 0
             val item = ManifestItem(
                 id = str("id"), title = str("title"), artist = str("artist"), year = str("year"), source = str("source"),
                 licence = str("licence"), credit = str("credit"), url = str("url"), width = num("width"), height = num("height"),
@@ -576,11 +595,15 @@ object ManifestParser {
 class ManifestSource(private val context: android.content.Context) : ArtSource {
     override val name = "MyFrame art list"
 
+    /** What went wrong fetching the online list on the last call, kept even when the inbox copy supplied items. */
+    @Volatile var remoteError: Throwable? = null
+        private set
+
     override fun batch(net: ArtUpdater.Net, size: Int): List<Pending> {
         val items = ArrayList<ManifestItem>()
-        var remoteError: Throwable? = null
+        remoteError = null
         try {
-            items += ManifestParser.parse(net.text(MANIFEST_URL))
+            items += ManifestParser.parseOrNull(net.text(MANIFEST_URL)) ?: throw ArtUpdater.ManifestFormatException("The art list is not valid")
         } catch (e: Exception) {
             remoteError = e
         }
@@ -588,7 +611,7 @@ class ManifestSource(private val context: android.content.Context) : ArtSource {
         if (local.isFile && local.length() in 1..MAX_LOCAL_BYTES) {
             items += runCatching { ManifestParser.parse(local.readText()) }.getOrDefault(emptyList())
         }
-        if (items.isEmpty() && remoteError != null) throw remoteError
+        remoteError?.let { if (items.isEmpty()) throw it }
         return items.distinctBy { it.source + ":" + it.id }.shuffled().map { it.toPending() }
     }
 
