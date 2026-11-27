@@ -89,7 +89,7 @@ blobs = {"git diff origin/main": subprocess.run(["git", "diff", "origin/main...H
 blobs["site/public"] = b"".join(p.read_bytes() for p in pathlib.Path("site/public").rglob("*") if p.is_file() and p.suffix in (".json", ".txt", ".html"))
 apk = pathlib.Path("app/build/outputs/apk/release/app-release.apk")
 blobs["apk"] = b"".join(zipfile.ZipFile(apk).read(n) for n in zipfile.ZipFile(apk).namelist() if not n.endswith((".png", ".webp", ".jpg", ".ttf")))
-pat = re.compile(rb"(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|gho_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|vcp_[A-Za-z0-9]{20,}|[?&](?:wskey|api_key|apikey)=(?!SECRET)[A-Za-z0-9]{6,})")
+pat = re.compile(rb"(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|gho_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|vcp_[A-Za-z0-9]{20,}|[?&](?:wskey|api_key|apikey)=(?!SECRET[^A-Za-z0-9])[A-Za-z0-9]{6,})")
 bad = []
 for name, data in blobs.items():
     for v in vals:
