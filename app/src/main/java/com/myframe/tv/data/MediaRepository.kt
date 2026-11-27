@@ -86,9 +86,14 @@ class MediaRepository(
     }
 
     /** Idempotent first-run setup: bundled artwork, the built-in modes and the sample presets. */
+    /** Serialises seeding: the activity and the screensaver service may both call [ensureSeeded] at once. Kept apart from [storageGate]. */
+    private val seedGate = Mutex()
+
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
-        seedArt()
-        seedDefaults()
+        seedGate.withLock {
+            seedArt()
+            seedDefaults()
+        }
     }
 
     private suspend fun seedArt() {
