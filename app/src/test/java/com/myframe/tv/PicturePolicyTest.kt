@@ -92,4 +92,10 @@ class PicturePolicyTest {
             assertTrue(layout.image.top + bottom * layout.image.height <= layout.opening.bottom + 0.01f)
         }
     }
+
+    /** The viewer's "Centre" crop stores 0.5001, which must not be mistaken for the automatic value 0.5 (F-3d2d6913). */
+    @Test fun explicitCentreCropIsHonouredWhileExactlyHalfIsAutomatic() {
+        assertEquals(CoverPolicy.PORTRAIT_ALIGN_Y, CoverPolicy.alignY(1000, 1500, 0.5f), 1e-6f)
+        assertEquals(0.5001f, CoverPolicy.alignY(1000, 1500, 0.5001f), 1e-6f)
+    }
 }

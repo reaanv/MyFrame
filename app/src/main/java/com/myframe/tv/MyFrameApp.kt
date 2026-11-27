@@ -29,7 +29,7 @@ class Graph(val app: Application) {
     val settings = SettingsStore(app)
     val db: AppDatabase by lazy { AppDatabase.build(app) }
     val images: ImageStore by lazy { ImageStore(app) }
-    val repo: MediaRepository by lazy { MediaRepository(app, db, images) }
+    val repo: MediaRepository by lazy { MediaRepository(app, db, images).also { images.writeGate = it.storageGate } }
     val importer: MediaImporter by lazy { MediaImporter(app, repo, settings) }
     val commands = MutableSharedFlow<RemoteCommand>(extraBufferCapacity = 8)
     val upload: UploadController by lazy { UploadController(this) }

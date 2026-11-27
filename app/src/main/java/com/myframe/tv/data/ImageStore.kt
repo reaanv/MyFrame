@@ -9,6 +9,8 @@ import android.util.LruCache
 import androidx.exifinterface.media.ExifInterface
 import com.myframe.tv.core.StickLimits
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
@@ -48,6 +50,19 @@ class ImageStore(private val context: Context) {
         full.get(k) ?: decode({ open(media) }, w, h, cover, limitPixels = true)?.let { trimBorders(it, if (media.kind == com.myframe.tv.core.MediaKind.ART) ART_INSET else 0f) }?.also { full.put(k, it) }
     }
 
+    /** Set by the app graph to the repository's storage gate, so a thumbnail write cannot interleave with an import's space check. */
+    @Volatile var writeGate: Mutex? = null
+
+    private suspend fun writeThumb(file: File, b: Bitmap) {
+        suspend fun write() {
+            if (roomForThumb()) runCatching {
+                file.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+            }.onFailure { file.delete() }
+        }
+        val gate = writeGate
+        if (gate != null) gate.withLock { write() } else write()
+    }
+
     private fun roomForThumb(): Boolean =
         runCatching { StatFs(thumbDir.path).availableBytes }.getOrDefault(Long.MAX_VALUE) > StickLimits.STORAGE_RESERVE_BYTES + 2L * 1024 * 1024
 
@@ -59,9 +74,7 @@ class ImageStore(private val context: Context) {
         val cached = if (file.exists()) runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() else null
         val bmp = cached ?: decode({ open(media) }, THUMB, THUMB, cover = false)?.also { b ->
             // A thumbnail is a convenience: skip the file when free space is down to the reserve, and never leave a partial one.
-            if (roomForThumb()) runCatching {
-                file.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) }
-            }.onFailure { file.delete() }
+            writeThumb(file, b)
         }
         bmp?.also { small.put(k, it) }
     }
