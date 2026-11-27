@@ -104,12 +104,19 @@ else
   say "WARNING: SKIP_DEVICE=1, release notes will say on-device proof was not run for this build"
 fi
 
-# 8. every Codex module must have an APPROVE verdict (exit 0); empty or failed runs are NOT VERIFIED and block the release
-for m in updater storage rendering migrations uinav; do
+# 8. every Codex module must have an APPROVE verdict. Anything else is NOT VERIFIED and blocks the release, unless the user
+#    wrote an explicit line "<module>: <reason>" in handoff/codex-overrides.txt; overrides are printed and go into the release notes.
+OV="$DESK/handoff/codex-overrides.txt"; : > "$DESK/handoff/ship-overrides.used"
+for m in updater storage rendering migrations uinav-a uinav-b; do
   f="$DESK/handoff/codex-module-$m.txt"; e="$DESK/handoff/codex-module-$m.exit"
-  { [ -f "$e" ] && grep -q "exit=0" "$e" && grep -aq "APPROVE" "$f" && ! grep -aq "CHANGES_REQUESTED" "$f"; } || fail "Codex module '$m' has no APPROVE verdict (NOT VERIFIED or findings open)"
+  if { [ -f "$e" ] && grep -q "exit=0" "$e" && grep -aq "APPROVE" "$f" && ! grep -aq "CHANGES_REQUESTED" "$f"; }; then
+    say "codex $m: APPROVE"
+  elif [ -f "$OV" ] && grep -q "^$m:" "$OV"; then
+    say "codex $m: OVERRIDDEN by user: $(grep "^$m:" "$OV" | head -1)"; grep "^$m:" "$OV" | head -1 >> "$DESK/handoff/ship-overrides.used"
+  else
+    fail "Codex module '$m' has no APPROVE verdict (NOT VERIFIED or findings open); add '$m: <reason>' to handoff/codex-overrides.txt only if you accept that"
+  fi
 done
-say "codex: all five modules APPROVE"
 
 say "ALL GATES PASSED for $VERSION"
 [ "$MODE" = "deploy" ] || { say "check mode: nothing pushed"; exit 0; }
@@ -128,6 +135,7 @@ NOTES="$DESK/handoff/release-notes.md"
   cat "$REPO/tools/release-notes-1.4.0.md"
   echo; echo "SHA-256 of MyFrame.apk: \`$SHA\`"
   [ "${SKIP_DEVICE:-0}" = "1" ] && echo "On-device proof for this exact build was not run before release."
+  [ -s "$DESK/handoff/ship-overrides.used" ] && { echo; echo "Review overrides accepted by the owner:"; sed 's/^/- /' "$DESK/handoff/ship-overrides.used"; }
 } > "$NOTES"
 cp "$APK" "$DESK/handoff/MyFrame.apk"
 gh release create "v$VERSION" "$DESK/handoff/MyFrame.apk" --title "MyFrame $VERSION" --notes-file "$NOTES" 2>&1 | tee -a "$LOG"
