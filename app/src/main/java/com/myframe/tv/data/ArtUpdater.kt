@@ -226,14 +226,23 @@ class ArtUpdater(
                 if (added == 0) return@withContext Failure(if (lowOnSpace()) UpdateProblem.STORAGE_FULL else UpdateProblem.ALL_PROTECTED)
                 break
             }
+            var evicted = false
             val result = try {
                 var r = importer.import(FileInputStream(staged), "${c.title}.jpg", "art")
-                if (r is ImportResult.Rejected && r.reason == ImportResult.Reason.NO_SPACE && makeRoom()) {
+                // The importer says there is no space. Retire ONE old painting and try once more: a disk fault on that
+                // retry can therefore cost at most one non-favourite download, and the run stops (see below).
+                if (r is ImportResult.Rejected && r.reason == ImportResult.Reason.NO_SPACE && makeRoom(1)) {
+                    evicted = true
                     r = importer.import(FileInputStream(staged), "${c.title}.jpg", "art")
                 }
                 r
             } finally {
                 staged.delete()
+            }
+            // After an eviction that did not pay off, stop: never retire a second painting for a failing disk.
+            if (evicted && result !is ImportResult.Added) {
+                if (added == 0) return@withContext Failure(if (result is ImportResult.Rejected && result.reason == ImportResult.Reason.NO_SPACE) UpdateProblem.STORAGE_FULL else UpdateProblem.UNKNOWN, (result as? ImportResult.Rejected)?.detail.orEmpty())
+                break
             }
             when (result) {
                 is ImportResult.Added -> {
@@ -316,9 +325,10 @@ class ArtUpdater(
      * plus [HEADROOM_BYTES] or nothing more may be retired. Counts bytes, not paintings, so big new arrivals
      * cannot slowly eat the reserve. Returns true if anything was freed.
      */
-    private suspend fun makeRoom(): Boolean {
+    private suspend fun makeRoom(limit: Int = Int.MAX_VALUE): Boolean {
         var freed = false
-        while (freeBytes() < LOW_SPACE_BYTES + HEADROOM_BYTES) {
+        var retired = 0
+        while (retired < limit && freeBytes() < LOW_SPACE_BYTES + HEADROOM_BYTES) {
             val downloaded = repo.media.everyOfKind(MediaKind.ART).filter { !it.isAsset }
             val victim = oldestRetirable(downloaded, 1, protectedIds()).firstOrNull() ?: break
             val removed = repo.retireDownloaded(listOf(victim.id))
@@ -326,6 +336,7 @@ class ArtUpdater(
             rememberHidden(removed.filter { it.hidden }.map { it.sourceUrl })
             rememberRetired(removed.filter { !it.hidden }.map { it.sourceUrl })
             freed = true
+            retired++
         }
         return freed
     }
