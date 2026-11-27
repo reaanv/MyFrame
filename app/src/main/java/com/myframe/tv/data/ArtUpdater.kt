@@ -226,23 +226,12 @@ class ArtUpdater(
                 if (added == 0) return@withContext Failure(if (lowOnSpace()) UpdateProblem.STORAGE_FULL else UpdateProblem.ALL_PROTECTED)
                 break
             }
-            var evicted = false
+            // Nothing old is ever retired before its replacement is safely stored. If the importer reports no space,
+            // the update stops with the "storage full" message and its fix; housekeeping (retire) runs only after a success.
             val result = try {
-                var r = importer.import(FileInputStream(staged), "${c.title}.jpg", "art")
-                // The importer says there is no space. Retire ONE old painting and try once more: a disk fault on that
-                // retry can therefore cost at most one non-favourite download, and the run stops (see below).
-                if (r is ImportResult.Rejected && r.reason == ImportResult.Reason.NO_SPACE && makeRoom(1)) {
-                    evicted = true
-                    r = importer.import(FileInputStream(staged), "${c.title}.jpg", "art")
-                }
-                r
+                importer.import(FileInputStream(staged), "${c.title}.jpg", "art")
             } finally {
                 staged.delete()
-            }
-            // After an eviction that did not pay off, stop: never retire a second painting for a failing disk.
-            if (evicted && result !is ImportResult.Added) {
-                if (added == 0) return@withContext Failure(if (result is ImportResult.Rejected && result.reason == ImportResult.Reason.NO_SPACE) UpdateProblem.STORAGE_FULL else UpdateProblem.UNKNOWN, (result as? ImportResult.Rejected)?.detail.orEmpty())
-                break
             }
             when (result) {
                 is ImportResult.Added -> {
