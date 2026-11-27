@@ -111,7 +111,8 @@ fun HomeScreen() {
     val hasYtMusic = remember(appsCheck) { Apps.youTubeMusicInstalled(context) }
     val hasYtMusicApp = remember(appsCheck) { Apps.youTubeMusicAppInstalled(context) }
     val getIt = "Not installed. Press OK to get it from the Play Store."
-    val featured = remember(art.size) { com.myframe.tv.core.CoverPolicy.rotation(art, { it.width }, { it.height }).randomOrNull() }
+    // Keyed on the pictures themselves, not their count: a same-size update (one retired, one added) must not leave a removed painting on Home.
+    val featured = remember(art.map { it.id }) { com.myframe.tv.core.CoverPolicy.rotation(art, { it.width }, { it.height }).randomOrNull() }
     val time by produceState("") {
         while (true) {
             value = SimpleDateFormat(if (graph.settings.value.clock24h) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date())
@@ -120,7 +121,7 @@ fun HomeScreen() {
     }
 
     val tiles = listOf(
-        Tile("art", "Art Mode", "${art.size} masterpieces, framed and lit like a gallery wall.", Glyph.FRAME) { nav.go(Screen.Art) },
+        Tile("art", "Art Mode", "${art.size} paintings, full screen.", Glyph.FRAME) { nav.go(Screen.Art) },
         Tile("photos", "My Photos", if (photos.isEmpty()) "Your own pictures. Add some from your phone to begin." else "${photos.size} photographs from your own life.", Glyph.PHOTO, "Photos") { nav.go(Screen.Photos) },
         Tile("mixed", "Mixed Carousel", "Paintings and photographs together, in saved presets.", Glyph.MIX, "Mixed") { nav.go(Screen.Mixed) },
         Tile("collections", "Collections", "Albums and playlists you arrange yourself.", Glyph.STACK, "Albums") { nav.go(Screen.Collections) },
