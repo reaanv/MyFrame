@@ -25,36 +25,62 @@ MyFrame bundles 18 paintings from The Metropolitan Museum of Art's [Open Access]
 | Wheat Field with Cypresses | Vincent van Gogh | 1889 | The Metropolitan Museum of Art — Purchase, The Annenberg Foundation Gift, 1993 | [Met](https://www.metmuseum.org/art/collection/search/436535) |
 | Wheat Fields | Jacob van Ruisdael | ca. 1670 | The Metropolitan Museum of Art — Bequest of Benjamin Altman, 1913 | [Met](https://www.metmuseum.org/art/collection/search/437549) |
 
-## Reviewed online list (27 pictures)
+## Reviewed online list (53 pictures)
 
 Sources: Smithsonian Open Access (CC0), Europeana (public domain), Wikimedia Commons (public domain).
 
 | Title | Artist | Kind | Licence | Credit |
 |---|---|---|---|---|
-| Area Broken by Perpendiculars |  | abstract | CC0 | Smithsonian SAAM |
+| Circular Forms | Robert Delaunay | abstract | Public domain | Wikimedia Commons, public domain |
+| Composition VI | Wassily Kandinsky | abstract | Public domain | Wikimedia Commons, public domain |
+| Composition VII | Wassily Kandinsky | abstract | Public domain | Wikimedia Commons, public domain |
+| Composition VIII | Wassily Kandinsky | abstract | Public domain | Wikimedia Commons, public domain |
 | Counter-composition XVI. | Theo van Doesburg | abstract | Public domain | Wikimedia Commons, Public domain |
 | No. 2 |  | abstract | CC0 | Smithsonian SAAM |
-| Windows Open Simultaneously 1st Part, 3rd Motif. | Robert Delaunay | abstract | Public domain | Wikimedia Commons, Public domain |
+| The Large Blue Horses | Franz Marc | abstract | Public domain | Wikimedia Commons, public domain |
+| Yellow-Red-Blue | Wassily Kandinsky | abstract | Public domain | Wikimedia Commons, public domain |
+| A Regatta on the Grand Canal | Canaletto | landscape | Public domain | Wikimedia Commons, public domain |
+| A Storm in the Rocky Mountains, Mt. Rosalie | Albert Bierstadt | landscape | Public domain | Wikimedia Commons, public domain |
+| A Sunday Afternoon on La Grande Jatte | Georges Seurat | landscape | Public domain | Wikimedia Commons, public domain |
+| A View of the Venetian Lagoon | Francesco Guardi | landscape | Public domain | Wikimedia Commons, public domain |
+| Above Eternal Peace | Isaac Levitan | landscape | Public domain | Wikimedia Commons, public domain |
+| Among the Sierra Nevada, California | Albert Bierstadt | landscape | Public domain | Wikimedia Commons, public domain |
+| Aurora Borealis | Frederic Edwin Church | landscape | Public domain | Wikimedia Commons, public domain |
+| Birch Grove | Arkhip Kuindzhi | landscape | Public domain | Wikimedia Commons, public domain |
+| Breezing Up (A Fair Wind) | Winslow Homer | landscape | Public domain | Wikimedia Commons, public domain |
+| Cotopaxi | Frederic Edwin Church | landscape | Public domain | Wikimedia Commons, public domain |
+| Daubigny's Garden | Vincent van Gogh | landscape | Public domain | Wikimedia Commons, public domain |
+| Dido Building Carthage | J. M. W. Turner | landscape | Public domain | Wikimedia Commons, public domain |
+| Ejiri in Suruga Province | Katsushika Hokusai | landscape | Public domain | Wikimedia Commons, public domain |
 | Elk and Buffalo Grazing among Prairie Flowers, Texas |  | landscape | CC0 | Smithsonian SAAM |
-| Gathering Storm |  | landscape | CC0 | Smithsonian HMSG |
-| Gezicht op Antwerpen |  | landscape | PD | Europeana, Rijksmuseum |
-| Over the Harbor, Centerport |  | landscape | CC0 | Smithsonian SAAM |
-| Untitled (Landscape) |  | landscape | CC0 | Smithsonian SAAM |
-| White Mountains, New Hampshire |  | landscape | CC0 | Smithsonian HMSG |
-| Abstract Blossom Motif |  | pattern | CC0 | Smithsonian CHNDM |
-| Abstract Japanese Naval Flag Motif |  | pattern | CC0 | Smithsonian CHNDM |
-| Abstract Landscape and Lanterns |  | pattern | CC0 | Smithsonian CHNDM |
-| Abstract Maple Leaf Motif |  | pattern | CC0 | Smithsonian CHNDM |
-| Abstract Motif |  | pattern | CC0 | Smithsonian CHNDM |
-| Abstract Wave Motif |  | pattern | CC0 | Smithsonian CHNDM |
-| Abstract Zig Zag Motif |  | pattern | CC0 | Smithsonian CHNDM |
-| Abstract blossoms and kanoko pattern |  | pattern | CC0 | Smithsonian CHNDM |
-| Bush Clover and Stripes |  | pattern | CC0 | Smithsonian CHNDM |
-| Chrysanthemums and Ripples |  | pattern | CC0 | Smithsonian CHNDM |
-| Decorated Squares Motif |  | pattern | CC0 | Smithsonian CHNDM |
-| Flowers and Rhombuses |  | pattern | CC0 | Smithsonian CHNDM |
-| Iris motif |  | pattern | CC0 | Smithsonian CHNDM |
-| Peonies and abstract waves |  | pattern | CC0 | Smithsonian CHNDM |
-| Ship cloth (palepai) |  | pattern | CC0 | Smithsonian CHNDM |
-| Trees (from series, the Mathematical Basis of the Arts) |  | pattern | CC0 | Smithsonian SAAM |
-| Undulating Wave Motif |  | pattern | CC0 | Smithsonian CHNDM |
+| Fine Wind, Clear Morning (Red Fuji) | Katsushika Hokusai | landscape | Public domain | Wikimedia Commons, public domain |
+| Golden Autumn, Slobodka | Isaac Levitan | landscape | Public domain | Wikimedia Commons, public domain |
+| Hunters in the Snow | Pieter Bruegel the Elder | landscape | Public domain | Wikimedia Commons, public domain |
+| Kajikazawa in Kai Province | Katsushika Hokusai | landscape | Public domain | Wikimedia Commons, public domain |
+| Looking Down Yosemite Valley | Albert Bierstadt | landscape | Public domain | Wikimedia Commons, public domain |
+| Morning in a Pine Forest | Ivan Shishkin | landscape | Public domain | Wikimedia Commons, public domain |
+| Poppy Field | Claude Monet | landscape | Public domain | Wikimedia Commons, public domain |
+| Rainstorm Beneath the Summit | Katsushika Hokusai | landscape | Public domain | Wikimedia Commons, public domain |
+| Regatta at Argenteuil | Claude Monet | landscape | Public domain | Wikimedia Commons, public domain |
+| Rye | Ivan Shishkin | landscape | Public domain | Wikimedia Commons, public domain |
+| The Census at Bethlehem | Pieter Bruegel the Elder | landscape | Public domain | Wikimedia Commons, public domain |
+| The Course of Empire: The Arcadian State | Thomas Cole | landscape | Public domain | Wikimedia Commons, public domain |
+| The Course of Empire: The Consummation | Thomas Cole | landscape | Public domain | Wikimedia Commons, public domain |
+| The First Harvest in the Wilderness | Asher B. Durand | landscape | Public domain | Wikimedia Commons, public domain |
+| The Grand Canyon of the Yellowstone | Thomas Moran | landscape | Public domain | Wikimedia Commons, public domain |
+| The Hay Wain | John Constable | landscape | Public domain | Wikimedia Commons, public domain |
+| The Icebergs | Frederic Edwin Church | landscape | Public domain | Wikimedia Commons, public domain |
+| The Molo and the Riva degli Schiavoni | Canaletto | landscape | Public domain | Wikimedia Commons, public domain |
+| The Ninth Wave | Ivan Aivazovsky | landscape | Public domain | Wikimedia Commons, public domain |
+| The Pointe de la Heve at Low Tide | Claude Monet | landscape | Public domain | Wikimedia Commons, public domain |
+| The Sea of Ice | Caspar David Friedrich | landscape | Public domain | Wikimedia Commons, public domain |
+| The Sleeping Gypsy | Henri Rousseau | landscape | Public domain | Wikimedia Commons, public domain |
+| The Voyage of Life: Youth | Thomas Cole | landscape | Public domain | Wikimedia Commons, public domain |
+| Twilight in the Wilderness | Frederic Edwin Church | landscape | Public domain | Wikimedia Commons, public domain |
+| Ulysses Deriding Polyphemus | J. M. W. Turner | landscape | Public domain | Wikimedia Commons, public domain |
+| View of Antwerp |  | landscape | PD | Europeana, Rijksmuseum |
+| Wheatfield under Thunderclouds | Vincent van Gogh | landscape | Public domain | Wikimedia Commons, public domain |
+| Wheatfield with Crows | Vincent van Gogh | landscape | Public domain | Wikimedia Commons, public domain |
+| Winter Landscape with Ice Skaters | Hendrick Avercamp | landscape | Public domain | Wikimedia Commons, public domain |
+| Wivenhoe Park, Essex | John Constable | landscape | Public domain | Wikimedia Commons, public domain |
+| Trees |  | pattern | CC0 | Smithsonian SAAM |

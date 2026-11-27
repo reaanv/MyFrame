@@ -214,6 +214,8 @@ class ArtUpdater(
             // null: the image is larger than any painting needs to be. Skipped quietly; that is not a network problem.
             // Stage the download in a temp file and check it: a usable JPEG/PNG/WebP that is not already here.
             // Only a picture that passes all of that may cause anything to be retired.
+            // Be a polite client: picture servers (Wikimedia in particular) refuse rapid-fire downloads.
+            kotlinx.coroutines.delay(DOWNLOAD_PAUSE_MS)
             val staged = File(context.cacheDir, "art-pending.tmp")
             val fetched = try { stageImage(c.imageUrl, staged) } catch (e: ImageTooLarge) { false } catch (e: Exception) { failed(source, e); false }
             if (!fetched) { staged.delete(); continue }
@@ -467,6 +469,7 @@ class ArtUpdater(
         const val INTERVAL_MS = 24 * 60 * 60 * 1000L
         /** After a failure, the next automatic attempt waits this long (or until the network comes back). */
         const val RETRY_MS = 30 * 60 * 1000L
+        const val DOWNLOAD_PAUSE_MS = 1_500L
         const val MAX_PER_RUN = 30
         /** The first run after an install or update takes more, so the frame fills now rather than over days. */
         const val FIRST_SYNC_PER_RUN = 150

@@ -116,6 +116,15 @@ class MediaRepository(
         // Works dropped from the bundle would otherwise linger as rows pointing at a missing asset.
         val current = catalog.items.map { "asset:art/${it.file}" }.toSet()
         media.delete(media.bundled().filter { it.uri !in current }.map { it.id })
+        // A bundled picture can be re-cropped in an update: refresh its size and drop the cached copies of the old file.
+        val byUri = catalog.items.associateBy { "asset:art/${it.file}" }
+        for (row in media.bundled()) {
+            val a = byUri[row.uri] ?: continue
+            if (row.width != a.width || row.height != a.height) {
+                images.forget(row)
+                media.update(row.copy(width = a.width, height = a.height))
+            }
+        }
         prefs.edit().putInt("artVersion", catalog.version).apply()
     }
 
