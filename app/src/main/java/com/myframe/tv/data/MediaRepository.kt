@@ -287,7 +287,6 @@ class MediaImporter(
         BitmapFactory.decodeFile(tmp.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return ImportResult.Rejected(ImportResult.Reason.CORRUPT)
         val ext = SUPPORTED[bounds.outMimeType] ?: return ImportResult.Rejected(ImportResult.Reason.UNSUPPORTED, bounds.outMimeType ?: "")
-        if (freeBytes() < tmp.length() + RESERVE_BYTES) return ImportResult.Rejected(ImportResult.Reason.NO_SPACE)
 
         val exif = runCatching { ExifInterface(tmp.path) }.getOrNull()
         val orientation = exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) ?: ExifInterface.ORIENTATION_NORMAL
@@ -315,7 +314,11 @@ class MediaImporter(
                 dest.writeBytes(encoded)
             } else {
                 // Move the verified temp file into place: no second copy, so no extra space is needed.
-                if (!tmp.renameTo(dest)) tmp.copyTo(dest, overwrite = true)
+                if (!tmp.renameTo(dest)) {
+                    // Only a real copy needs a second payload's worth of space.
+                    if (freeBytes() < tmp.length() + RESERVE_BYTES) return ImportResult.Rejected(ImportResult.Reason.NO_SPACE)
+                    tmp.copyTo(dest, overwrite = true)
+                }
                 val swapped = orientation in ROTATED
                 w = if (swapped) bounds.outHeight else bounds.outWidth
                 h = if (swapped) bounds.outWidth else bounds.outHeight
