@@ -1,8 +1,23 @@
 # MyFrame: project status
 
-Last updated 2026-11-25. "Tested" means observed on the Android TV emulator (API 31, x86, 1080p, 2 GB RAM), in
+Last updated 2026-11-27. "Tested" means observed on the Android TV emulator (API 31, x86, 1080p, 2 GB RAM), in
 JVM unit tests, or (from 1.3.0) on the real TV box: an Allwinner H313 box, model H_BOX_TS, Android 10 (API 29),
 2 GB RAM, about 10 GB free.
+
+## MyFrame 1.4.0: full-screen art, reviewed art list, no frames
+
+- Paintings are scaled to cover the TV and the overflow is cropped; only pictures needing at most 22% crop play (35% if
+  fewer than 40 qualify). No frame or mat anywhere by default (one-time migration `noFrames14`); a frame is an editor option.
+- Photos: aspect >= 1.25 covers the screen, keeping detected faces in view (android.media.FaceDetector, 300 ms budget);
+  portraits and squares show whole over a blurred copy. Never filtered out.
+- Setting "Show painting titles" (default off).
+- New art comes only from `art-manifest.json` on the project site (27 reviewed pictures at release: 17 pattern,
+  6 landscape, 4 abstract; Smithsonian, Europeana, Wikimedia Commons). The open museum queries were removed. Earlier unreviewed
+  downloads are removed once (`wipeUnreviewed14`); favourites and collection members stay. First sync after an update takes up to 150.
+- Updater hardening from Codex review: nothing is retired before its replacement is stored; malformed art list is a visible
+  failure; throttling deadlines survive an inbox fallback; oversized images are skipped.
+- Release flow: `tools/ship.sh check|deploy`, on-device proof `tools/device-proof.sh`, module reviews `tools/review-modules.sh`.
+- Not verified at the time of writing: on-device proof of this exact build, agy2 bug testing (quota), Sala Sound playback.
 
 ## MyFrame 1.3.0: three museums, visible errors, Apple Music
 

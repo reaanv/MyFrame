@@ -20,7 +20,7 @@ Android and it does not flash firmware. It has no ads, no account and no subscri
 
 ## Features
 
-- **Art Mode.** 128 bundled public-domain paintings from The Met, shown in realistic frames and mounts.
+- **Art Mode.** Paintings fill the whole screen: no frame, no mat. 18 bundled landscapes and still lifes from The Met, plus a reviewed list of public-domain and CC0 pictures that arrives over Wi-Fi. A frame is an optional setting, off by default.
   Up to 8 new ones arrive over Wi-Fi each day while the oldest downloaded ones (never favourites) retire.
 - **My Photos.** Your own pictures: a single photo, a hand-picked set, albums, favourites, or a slideshow.
 - **Mixed.** Paintings and photos together, saved as editable presets.
@@ -122,4 +122,4 @@ Code: [MIT](LICENSE). Bundled paintings: The Metropolitan Museum of Art, Open Ac
 [ARTWORK_CREDITS.md](docs/ARTWORK_CREDITS.md). Typeface: Cormorant Garamond, SIL OFL 1.1. Libraries:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-MyFrame is not affiliated with Samsung, Xiaomi, Google, Apple, Spotify, The Met, the Art Institute of Chicago or the Cleveland Museum of Art.
+MyFrame is not affiliated with Samsung, Xiaomi, Google, Apple, Spotify, The Met, the Smithsonian, Europeana or Wikimedia.
