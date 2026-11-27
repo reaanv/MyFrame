@@ -62,13 +62,18 @@ assert len(ids) == len(set(ids)), "duplicate ids"
 bad = [i["id"] for i in m if not i["url"].startswith("https://") or re.search(r"[?&](key|apikey|api_key|wskey|token|secret)=", i["url"], re.I)
        or not re.match(r"(cc0|public domain|pd)", i["licence"], re.I) or i["kind"] not in ("abstract", "pattern", "landscape")]
 assert not bad, f"unsafe entries: {bad}"
+import time
 fails = []
 for i in m:
-    try:
-        r = urllib.request.urlopen(urllib.request.Request(i["url"], headers={"User-Agent": "MyFrame/1.4 (Android TV art frame; github.com/reaanv/MyFrame)"}), timeout=40)
-        if r.status != 200 or "image" not in r.headers.get("Content-Type", ""): fails.append(i["id"])
-    except Exception as e:
-        fails.append(i["id"])
+    for attempt in range(4):
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(i["url"], headers={"User-Agent": "MyFrame/1.4 (Android TV art frame; github.com/reaanv/MyFrame)"}), timeout=40)
+            if r.status != 200 or "image" not in r.headers.get("Content-Type", ""): fails.append(i["id"])
+            break
+        except Exception:
+            if attempt == 3: fails.append(i["id"])
+            else: time.sleep(15)   # picture servers ask clients to slow down now and then
+    time.sleep(1)
 assert not fails, f"image urls failing: {fails}"
 print(f"manifest ok: {len(m)} items, all urls return images")
 EOF
@@ -103,8 +108,8 @@ EOF
 # 7. device proof for this exact apk
 if [ "${SKIP_DEVICE:-0}" != "1" ]; then
   MARK="$DESK/handoff/device-proof.ok"
-  [ -f "$MARK" ] && grep -q "$SHA" "$MARK" || fail "no on-device proof for this APK. At home run: bash tools/device-proof.sh   (or SKIP_DEVICE=1 to ship without it)"
-  say "device proof present for this apk"
+  [ -f "$MARK" ] && grep -q "app-tree $(git rev-parse HEAD:app)" "$MARK" || fail "no on-device proof for this app source. At home run: bash tools/device-proof.sh   (or SKIP_DEVICE=1 to ship without it)"
+  say "device proof present for this app source"
 else
   say "WARNING: SKIP_DEVICE=1, release notes will say on-device proof was not run for this build"
 fi

@@ -94,5 +94,6 @@ sleep 20; adb exec-out screencap -p > "$OUT/after-reboot.png"
 adb shell dumpsys window </dev/null | grep mCurrentFocus | tr -d '\r' | tee -a "$R" | grep -q "com.myframe.tv" || bad "MyFrame is not the Home screen after reboot"
 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME </dev/null | tr -d '\r' | tail -1 | grep -q "com.myframe.tv" || bad "Home does not resolve to MyFrame"
 
-sha256sum "$APK" | cut -d' ' -f1 > "$DESK/handoff/device-proof.ok"
+# Records the app source that was proven (a rebuild changes the APK hash only because it embeds the commit id).
+{ echo "app-tree $(git -C "$REPO" rev-parse HEAD:app)"; echo "apk $(sha256sum "$APK" | cut -d' ' -f1)"; } > "$DESK/handoff/device-proof.ok"
 say "DEVICE PROOF PASSED for $(cat "$DESK/handoff/device-proof.ok")"
