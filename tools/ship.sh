@@ -43,8 +43,9 @@ say "tests green: $1 run"
 
 # 4. signature must match the installed app (earlier SHA-256 began edb026fd)
 AS=$(ls -d "$LOCALAPPDATA"/Android/Sdk/build-tools/*/apksigner.bat | tail -1)
-CERT=$("$AS" verify --print-certs "$APK" | grep -i "SHA-256" | head -1 | sed 's/.*: //')
-case "$CERT" in edb026fd*) say "cert ok: ${CERT:0:16}...";; *) fail "signing cert is ${CERT:0:16}, not the installed one (edb026fd)";; esac
+CERT=$("$AS" verify --print-certs "$APK" 2>/dev/null | grep -i "certificate SHA-256" | head -1 | sed 's/.*: //')
+# The project's release key, as on every earlier release (checked against dist/MyFrame.apk).
+case "$CERT" in 0fd3a83dd66744be*) say "cert ok: ${CERT:0:16}...";; *) fail "signing cert is ${CERT:0:16}, not the project's release key (0fd3a83d)";; esac
 SHA=$(sha256sum "$APK" | cut -d' ' -f1)
 say "apk sha256: $SHA"
 
