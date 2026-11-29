@@ -215,7 +215,7 @@ fun ArtScreen() {
 
     ScreenScaffold(
         "Art Mode", overline = "Gallery",
-        subtitle = if (manage) "Manage: press OK on a work to hide or show it. Hidden works are skipped." else "${shown.size} public-domain works. Press OK on a painting to show it, or Menu to mark a favourite.",
+        subtitle = if (manage) "Manage: press OK on a work to hide or show it. Hidden works are skipped." else "${shown.size} paintings. Press OK on one to see it full screen. Press Back to return to the main menu.",
         actions = {
             if (preset != null && config != null) {
                 PillButton("Start Art Mode", { nav.go(Screen.Viewer(preset.id)) }, Modifier.remembered(memory, "play"), primary = true, icon = Glyph.PLAY)
@@ -293,9 +293,9 @@ fun PhotosScreen() {
     ScreenScaffold(
         "My Photos", overline = "Your pictures",
         subtitle = when {
-            photos.isEmpty() -> "No photographs yet."
+            photos.isEmpty() -> "No photographs yet. Choose Add photos to send some from your phone. Back returns to the main menu."
             selecting -> "${selected.size} selected. Press OK on a photo to add or remove it; only selected photos will be shown."
-            else -> "Showing ${sourceLabel(source, albums)} · ${shown.size} of ${photos.size} ${if (photos.size == 1) "photograph" else "photographs"}."
+            else -> "Showing ${sourceLabel(source, albums)} · ${shown.size} of ${photos.size} ${if (photos.size == 1) "photograph" else "photographs"}. Press OK on one to see it full screen. Back returns to the main menu."
         },
         actions = {
             if (preset != null && config != null) {
@@ -387,7 +387,7 @@ fun CollectionsScreen() {
     var naming by remember { mutableStateOf(false) }
 
     ScreenScaffold(
-        "Collections", overline = "Albums and playlists", subtitle = "Group paintings and photographs in any order, then play a collection or use it in a preset.",
+        "Collections", overline = "Albums and playlists", subtitle = "A collection is your own set of pictures. Press OK on one to open it. Back returns to the main menu.",
         actions = { PillButton("New collection", { naming = true }, Modifier.remembered(memory, "new"), primary = true, icon = Glyph.PLUS) },
     ) {
         LazyVerticalGrid(
