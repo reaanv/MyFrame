@@ -109,8 +109,15 @@ fun AskScreen() {
         }
     }
 
+    /** Ends any listening attempt at once, so a result already on its way cannot run after the box is in typing mode. */
+    fun openTyping() {
+        session[0]++
+        runCatching { recognizer?.cancel() }
+        typing = true
+    }
+
     fun listen() {
-        val r = recognizer ?: run { typing = true; return }
+        val r = recognizer ?: run { openTyping(); return }
         heard = ""; reply = ""; speaking = false
         val mine = ++session[0]
         fun live() = mine == session[0]
@@ -155,7 +162,7 @@ fun AskScreen() {
     }
 
     fun start() {
-        if (recognizer == null) { typing = true; return }
+        if (recognizer == null) { openTyping(); return }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
         else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -181,14 +188,13 @@ fun AskScreen() {
     }
 
     // Typing stops the microphone, so the two never compete.
-    LaunchedEffect(typing) { if (typing) { session[0]++; runCatching { recognizer?.cancel() } } }
 
     ScreenScaffold(
         "Ask MyFrame", overline = "Voice helper",
         subtitle = "Say what you want, like \"show my photos\", \"start the paintings\" or \"open YouTube\". Press Back to leave.",
         actions = {
-            PillButton(if (voice) "Speak again" else "Type a question", { if (voice) start() else typing = true }, Modifier.focusRequester(rememberInitialFocus()), primary = true, icon = Glyph.PLAY)
-            if (voice) PillButton("Type instead", { typing = true })
+            PillButton(if (voice) "Speak again" else "Type a question", { if (voice) start() else openTyping() }, Modifier.focusRequester(rememberInitialFocus()), primary = true, icon = Glyph.PLAY)
+            if (voice) PillButton("Type instead", { openTyping() })
         },
     ) {
         val status = when (phase) {
