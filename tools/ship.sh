@@ -182,7 +182,8 @@ echo '{"projectId":"prj_My58kySAbxNDvPPqEsfHowFPfpnO","orgId":"team_NAIMXHJHWreW
 vercel deploy --prod --yes 2>&1 | tee -a "$LOG"
 
 say "-- live checks"
-sleep 15
+# The new deployment can take a few minutes to become the live one.
+for i in $(seq 1 18); do curl -s "$SITE/" | grep -q "$VERSION" && break; sleep 10; done
 curl -s "$SITE/" | grep -q "$VERSION" || fail "live site does not show $VERSION"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$SITE/art-manifest.json")" = "200" ] || fail "live manifest is not 200"
 python - <<'EOF' | tee -a "$LOG"

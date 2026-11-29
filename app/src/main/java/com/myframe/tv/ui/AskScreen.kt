@@ -153,6 +153,21 @@ fun AskScreen() {
 
     LaunchedEffect(Unit) { start() }
 
+    // Some speech services end without reporting "nothing heard"; never leave the screen waiting on silence.
+    LaunchedEffect(phase, heard) {
+        if ((phase == AskPhase.THINKING || phase == AskPhase.LISTENING) && heard.isBlank()) {
+            delay(if (phase == AskPhase.LISTENING) 12_000 else 6_000)
+            if (heard.isBlank()) {
+                runCatching { recognizer?.cancel() }
+                phase = AskPhase.PROBLEM
+                reply = "I didn't hear anything. Press Speak again and talk, or choose Type instead."
+            }
+        }
+    }
+
+    // Typing stops the microphone, so the two never compete.
+    LaunchedEffect(typing) { if (typing) runCatching { recognizer?.cancel() } }
+
     ScreenScaffold(
         "Ask MyFrame", overline = "Voice helper",
         subtitle = "Say what you want, like \"show my photos\", \"start the paintings\" or \"open YouTube\". Press Back to leave.",
@@ -180,7 +195,7 @@ fun AskScreen() {
     }
 
     if (typing) {
-        TextInputDialog("Type your question", "", maxLength = AssistantRouter.MAX_QUESTION, onDismiss = { typing = false }) { typed ->
+        TextInputDialog("Type your question", "", maxLength = AssistantRouter.MAX_QUESTION, focusField = true, onDismiss = { typing = false }) { typed ->
             typing = false
             answer(typed)
         }

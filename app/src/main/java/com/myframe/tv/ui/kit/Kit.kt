@@ -365,12 +365,15 @@ fun TextInputDialog(
     suggestions: List<String> = emptyList(),
     onDismiss: () -> Unit,
     maxLength: Int = 40,
+    /** Start in the text field (for free text such as a question or a key) instead of on Save. */
+    focusField: Boolean = false,
     onConfirm: (String) -> Unit,
 ) {
     val p = LocalPalette.current
     var text by remember { mutableStateOf(initial) }
     val submit = { text.trim().take(maxLength).takeIf { it.isNotEmpty() }?.let(onConfirm) ?: Unit }
-    val saveFocus = rememberInitialFocus()
+    val saveFocus = if (focusField) remember { FocusRequester() } else rememberInitialFocus()
+    val fieldFocus = if (focusField) rememberInitialFocus() else remember { FocusRequester() }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.widthIn(max = 520.dp).clip(RoundedCornerShape(16.dp)).background(p.bg)
@@ -383,7 +386,7 @@ fun TextInputDialog(
                 textStyle = Type.body.copy(color = p.text), cursorBrush = SolidColor(p.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier.padding(top = 14.dp).fillMaxWidth().onFocusChanged { fieldFocused = it.isFocused }
+                modifier = Modifier.padding(top = 14.dp).fillMaxWidth().focusRequester(fieldFocus).onFocusChanged { fieldFocused = it.isFocused }
                     .clip(RoundedCornerShape(10.dp)).background(p.surface)
                     .border(if (fieldFocused) 2.dp else 1.dp, if (fieldFocused) p.accent else p.outline, RoundedCornerShape(10.dp))
                     .padding(horizontal = 14.dp, vertical = 12.dp),

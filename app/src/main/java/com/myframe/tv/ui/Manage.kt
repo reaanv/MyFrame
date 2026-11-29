@@ -378,7 +378,7 @@ fun SettingsScreen() {
                     SettingRow("Ask MyFrame", "Open", { nav.go(Screen.Ask) }, subtitle = "Press the microphone button on the remote, or open this, and say what you want: \"show my photos\", \"start the paintings\", \"open YouTube\".")
                     SettingRow("Internet helper key", if (helperKey) "Set" else "Not set", { keyDialog = true }, subtitle = "Questions MyFrame can't answer by itself go to NVIDIA's AI service. The key is kept on this TV box only.")
                     if (helperKey) SettingRow("Remove the helper key", "Remove", { graph.ask.setKey(null); helperKey = false }, subtitle = "Everyday requests keep working without it.")
-                    if (keyDialog) TextInputDialog("Paste the NVIDIA key", "", maxLength = 200, onDismiss = { keyDialog = false }) { v ->
+                    if (keyDialog) TextInputDialog("Paste the NVIDIA key", "", maxLength = 200, focusField = true, onDismiss = { keyDialog = false }) { v ->
                         graph.ask.setKey(v); helperKey = graph.ask.hasKey; keyDialog = false
                         if (!helperKey) note = "That doesn't look like a key. Nothing was saved."
                     }
