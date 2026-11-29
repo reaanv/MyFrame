@@ -44,10 +44,13 @@ class AskClient(private val context: Context) {
         val file = File(dir, INBOX_FILE)
         if (!file.isFile) return false
         val v = runCatching { file.readText().trim() }.getOrDefault("")
-        file.delete()
+        // The shared-storage copy must not outlive this call: wipe it first, then delete it.
+        runCatching { file.writeText("") }
+        val removed = file.delete() || !file.exists()
+        if (!removed) android.util.Log.w("MyFrame", "Helper key file could not be deleted from the inbox; its contents were wiped")
         if (!looksLikeKey(v)) return false
         setKey(v)
-        return true
+        return removed
     }
 
     /** Never throws: network problems become a plain answer that tells the viewer what to say instead. */

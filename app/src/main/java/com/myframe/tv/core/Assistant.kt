@@ -54,6 +54,9 @@ object AssistantRouter {
             has("youtube", "video", "videos") -> AssistantTarget.YOUTUBE
             has("upload", "send", "qr", "pin") || (has("phone") && has("photo", "photos", "picture", "pictures")) -> AssistantTarget.UPLOAD
             has("settings", "setting", "options") -> AssistantTarget.SETTINGS
+            // Questions about changing how things look or run belong in Settings, even when they mention photos or a slideshow.
+            has("change", "adjust", "speed", "faster", "slower", "timing", "longer", "shorter", "dim", "dimmer", "dimming",
+                "brightness", "brighter", "darker", "clock", "frame", "frames", "border", "borders") -> AssistantTarget.SETTINGS
             has("album", "albums", "collection", "collections") -> AssistantTarget.ALBUMS
             has("mixed", "mix", "both") -> AssistantTarget.MIXED
             has("apps", "app", "applications") -> AssistantTarget.APPS

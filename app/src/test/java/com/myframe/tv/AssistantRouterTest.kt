@@ -29,6 +29,15 @@ class AssistantRouterTest {
         assertEquals(AssistantTarget.UPLOAD, local("how do I send photos from my phone"))
     }
 
+    /** F-c27d6c03: a question about slideshow settings must not start the slideshow. */
+    @Test fun settingsQuestionsOpenSettingsInsteadOfPlaying() {
+        assertEquals(AssistantTarget.SETTINGS, local("how do I change the slideshow speed for my photos"))
+        assertEquals(AssistantTarget.SETTINGS, local("make the paintings change slower"))
+        assertEquals(AssistantTarget.SETTINGS, local("can the pictures be dimmer at night"))
+        assertEquals(AssistantTarget.PLAY_ART, local("start the paintings"))
+        assertEquals(AssistantTarget.PLAY_PHOTOS, local("play my photos"))
+    }
+
     @Test fun unclearQuestionsGoToTheAi() {
         assertNull(local("what is the weather like"))
         assertNull(local(""))
