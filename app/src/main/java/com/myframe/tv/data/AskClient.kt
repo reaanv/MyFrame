@@ -60,7 +60,7 @@ class AskClient(private val context: Context) {
         val local = AssistantRouter.local(q)
         val key = prefs.getString(KEY, null)?.takeIf { it.isNotBlank() }
         // Ideas go to the AI when it is available, so the wish is rewritten clearly and judged; everything else local stays local.
-        val classify = key != null && AssistantRouter.needsClassification(q)
+        val classify = key != null && AssistantRouter.leaveToAi(q)
         if (local != null && !classify && (local.target != AssistantTarget.IDEA || key == null)) return local
         if (key == null) return AssistantAnswer(AssistantTarget.NONE, "I can help with things like \"show my photos\", \"start the paintings\" or \"open YouTube\".")
         for (model in MODELS) {

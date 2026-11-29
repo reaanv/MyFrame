@@ -125,6 +125,15 @@ object AssistantRouter {
             .any { q.contains(" $it ") }
     }
 
+    /** Longest request still matched on the box when the AI is available; anything longer is left to the AI to understand. */
+    const val DIRECT_WORDS = 5
+
+    fun wordCount(question: String): Int =
+        clean(question).lowercase().replace(Regex("[^a-z0-9 ]"), " ").split(' ').count { it.isNotBlank() }
+
+    /** With the AI available, only short direct commands ("show my photos", "open YouTube") are matched here (F-2b9f2d6a). */
+    fun leaveToAi(question: String): Boolean = needsClassification(question) || wordCount(question) > DIRECT_WORDS
+
     fun opening(t: AssistantTarget): String = when (t) {
         AssistantTarget.PLAY_ART, AssistantTarget.PLAY_PHOTOS -> "Starting ${t.label}."
         AssistantTarget.NONE, AssistantTarget.IDEA -> ""

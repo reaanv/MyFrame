@@ -67,6 +67,15 @@ class IdeaTest {
         assertNull(AssistantRouter.local("show my family pictures")?.existing)
     }
 
+    /** F-2b9f2d6a: with the AI available, longer requests are understood by it, not by keyword matching. */
+    @Test fun longerRequestsAreLeftToTheAi() {
+        assertTrue(AssistantRouter.leaveToAi("I want my photos to change with the music"))
+        assertTrue(AssistantRouter.leaveToAi("I would like my photos to change with the music"))
+        assertFalse(AssistantRouter.leaveToAi("show my photos"))
+        assertFalse(AssistantRouter.leaveToAi("open YouTube"))
+        assertFalse(AssistantRouter.leaveToAi("start the art slideshow"))
+    }
+
     /** F-e7907fda: an accepted idea keeps all its text through storage. */
     @Test fun longIdeasKeepTheirTextThroughStorage() {
         val long = "I wish " + "x".repeat(AssistantRouter.MAX_IDEA)
