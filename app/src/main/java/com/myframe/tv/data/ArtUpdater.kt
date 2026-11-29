@@ -137,6 +137,10 @@ class ArtUpdater(
             _status.value = _status.value.copy(running = true)
             val outcome = try {
                 attempt()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Stopped on purpose (the screen went away or the app is closing): not a download failure, so nothing is recorded.
+                _status.value = _status.value.copy(running = false)
+                throw e
             } catch (e: Exception) {
                 android.util.Log.w("MyFrame", "Art update failed", e)
                 Failure(classify(e), e.message.orEmpty())

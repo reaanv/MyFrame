@@ -105,7 +105,8 @@ fun ArtProblemDialog(onDismiss: () -> Unit) {
                 if (problem != null && !status.running) {
                     PillButton("Retry", {
                         result = null
-                        scope.launch {
+                        // Runs in the app's own scope: closing this dialog must not cancel the download.
+                        graph.scope.launch {
                             val n = graph.artUpdater.runNow()
                             if (n != null) result = if (n > 0) "$n new paintings added to Art Mode." else "Connected. Nothing new this time; MyFrame checks again tomorrow."
                         }
@@ -171,7 +172,7 @@ fun ArtUpdateSettings() {
     if (open) {
         // Without a problem the dialog itself starts the run, so the user sees progress and the result in one place.
         val scope = rememberCoroutineScope()
-        androidx.compose.runtime.LaunchedEffect(Unit) { if (status.problem == null) scope.launch { graph.artUpdater.runNow() } }
+        androidx.compose.runtime.LaunchedEffect(Unit) { if (status.problem == null) graph.scope.launch { graph.artUpdater.runNow() } }
         ArtProblemDialog { open = false }
     }
 }
