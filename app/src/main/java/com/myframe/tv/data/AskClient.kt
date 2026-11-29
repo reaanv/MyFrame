@@ -57,14 +57,16 @@ class AskClient(private val context: Context) {
     suspend fun ask(question: String): AssistantAnswer {
         val q = AssistantRouter.clean(question)
         if (q.isEmpty()) return AssistantAnswer(AssistantTarget.NONE, "I didn't catch that. Please try again.")
-        AssistantRouter.local(q)?.let { return it }
+        val local = AssistantRouter.local(q)
         val key = prefs.getString(KEY, null)?.takeIf { it.isNotBlank() }
-            ?: return AssistantAnswer(AssistantTarget.NONE, "I can help with things like \"show my photos\", \"start the paintings\" or \"open YouTube\".")
+        // Ideas go to the AI when it is available, so the wish is rewritten clearly and judged; everything else local stays local.
+        if (local != null && (local.target != AssistantTarget.IDEA || key == null)) return local
+        if (key == null) return AssistantAnswer(AssistantTarget.NONE, "I can help with things like \"show my photos\", \"start the paintings\" or \"open YouTube\".")
         for (model in MODELS) {
             val answer = withContext(Dispatchers.IO) { runCatching { call(model, key, q) }.getOrNull() }
             if (answer != null) return answer
         }
-        return AssistantAnswer(AssistantTarget.NONE, "I can't reach the internet helper right now. Try \"show my photos\" or \"start the paintings\".")
+        return local ?: AssistantAnswer(AssistantTarget.NONE, "I can't reach the internet helper right now. Try \"show my photos\" or \"start the paintings\".")
     }
 
     private fun call(model: String, key: String, question: String): AssistantAnswer? {
@@ -97,8 +99,18 @@ class AskClient(private val context: Context) {
         }
     }
 
+    /** The family's saved ideas, oldest first. */
+    fun ideas(): List<com.myframe.tv.core.Idea> = com.myframe.tv.core.IdeaList.decode(prefs.getString(IDEAS, null))
+
+    fun saveIdea(idea: com.myframe.tv.core.Idea) {
+        prefs.edit().putString(IDEAS, com.myframe.tv.core.IdeaList.encode(com.myframe.tv.core.IdeaList.add(ideas(), idea))).apply()
+    }
+
+    fun clearIdeas() { prefs.edit().remove(IDEAS).apply() }
+
     companion object {
         private const val KEY = "nimKey"
+        private const val IDEAS = "ideas"
         const val INBOX_FILE = "ai-key.txt"
         const val ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions"
 

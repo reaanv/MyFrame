@@ -279,6 +279,8 @@ fun SettingsScreen() {
     var note by remember { mutableStateOf<String?>(null) }
     var helperKey by remember { mutableStateOf(graph.ask.hasKey) }
     var keyDialog by remember { mutableStateOf(false) }
+    var ideasOpen by remember { mutableStateOf(false) }
+    var ideaCount by remember { mutableStateOf(graph.ask.ideas().size) }
     val art = presets.firstOrNull { it.builtin == MediaRepository.BUILTIN_ART }
     val photos = presets.firstOrNull { it.builtin == MediaRepository.BUILTIN_PHOTOS }
     val mixed = presets.filter { it.builtin.isEmpty() && it.name != COLLECTION_PLAYER }
@@ -376,6 +378,15 @@ fun SettingsScreen() {
                 }
                 "Devices" -> {
                     SettingRow("Ask MyFrame", "Open", { nav.go(Screen.Ask) }, subtitle = "Press the microphone button on the remote, or open this, and say what you want: \"show my photos\", \"start the paintings\", \"open YouTube\".")
+                    SettingRow("Ideas the family asked for", if (ideaCount == 0) "None yet" else "$ideaCount saved", { if (ideaCount > 0) ideasOpen = true }, subtitle = "Say \"I wish MyFrame could...\" to Ask MyFrame. Each idea is checked with you first, then kept here for whoever looks after this TV.")
+                    if (ideasOpen) {
+                        val ideas = graph.ask.ideas()
+                        com.myframe.tv.ui.kit.ConfirmDialog(
+                            "Ideas the family asked for",
+                            ideas.joinToString("\n") { i -> "\u2022 " + i.text + if (i.possible == false) " (not possible on this TV box)" else "" },
+                            "Clear the list", onDismiss = { ideasOpen = false }, danger = true,
+                        ) { graph.ask.clearIdeas(); ideaCount = 0; ideasOpen = false }
+                    }
                     SettingRow("Internet helper key", if (helperKey) "Set" else "Not set", { keyDialog = true }, subtitle = "Questions MyFrame can't answer by itself go to NVIDIA's AI service. The key is kept on this TV box only.")
                     if (helperKey) SettingRow("Remove the helper key", "Remove", { graph.ask.setKey(null); helperKey = false }, subtitle = "Everyday requests keep working without it.")
                     if (keyDialog) TextInputDialog("Paste the NVIDIA key", "", maxLength = 200, focusField = true, onDismiss = { keyDialog = false }) { v ->

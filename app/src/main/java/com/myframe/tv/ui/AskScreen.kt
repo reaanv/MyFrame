@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,7 @@ import com.myframe.tv.ui.kit.rememberInitialFocus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class AskPhase { IDLE, LISTENING, THINKING, ANSWERED, PROBLEM }
+private enum class AskPhase { IDLE, LISTENING, THINKING, ANSWERED, PROBLEM, CONFIRM }
 
 /**
  * "Ask MyFrame": opened by the remote's microphone button or from Settings → Devices. Listens once, shows what it
@@ -60,6 +61,9 @@ fun AskScreen() {
     var heard by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
+    // An idea waiting for "Is this your idea?".
+    var pending by remember { mutableStateOf<com.myframe.tv.core.AssistantAnswer?>(null) }
+    val confirmFocus = remember { FocusRequester() }
     // True once the speech service reports a voice, even before any words arrive.
     var speaking by remember { mutableStateOf(false) }
     // Each listening attempt gets a number; callbacks from an abandoned attempt are ignored (F-008e7f0f).
@@ -70,7 +74,7 @@ fun AskScreen() {
 
     suspend fun open(t: AssistantTarget) {
         val launched = when (t) {
-            AssistantTarget.NONE -> return
+            AssistantTarget.NONE, AssistantTarget.IDEA -> return
             AssistantTarget.HOME -> { while (nav.back()) Unit; true }
             AssistantTarget.ART -> { nav.show(Screen.Art); true }
             AssistantTarget.PHOTOS -> { nav.show(Screen.Photos); true }
@@ -101,6 +105,12 @@ fun AskScreen() {
         scope.launch {
             val a = graph.ask.ask(q)
             reply = a.reply
+            if (a.target == AssistantTarget.IDEA && !a.idea.isNullOrBlank()) {
+                // An idea is never acted on straight away: the double-check below decides whether it is kept.
+                pending = a
+                phase = AskPhase.CONFIRM
+                return@launch
+            }
             phase = AskPhase.ANSWERED
             if (a.target != AssistantTarget.NONE) {
                 delay(1_200)
@@ -174,7 +184,7 @@ fun AskScreen() {
     LaunchedEffect(phase, heard, speaking) {
         val wait = when {
             phase == AskPhase.LISTENING && !speaking && heard.isBlank() -> 12_000L
-            phase == AskPhase.LISTENING -> 30_000L
+            phase == AskPhase.LISTENING -> 60_000L
             phase == AskPhase.THINKING && heard.isBlank() -> 8_000L
             else -> return@LaunchedEffect
         }
@@ -201,7 +211,26 @@ fun AskScreen() {
             AskPhase.IDLE -> if (voice) "Getting ready…" else "Press OK to type your question."
             AskPhase.LISTENING -> "Listening… speak now."
             AskPhase.THINKING -> "One moment…"
-            AskPhase.ANSWERED, AskPhase.PROBLEM -> reply
+            AskPhase.ANSWERED, AskPhase.PROBLEM, AskPhase.CONFIRM -> reply
+        }
+        val idea = pending
+        if (phase == AskPhase.CONFIRM && idea != null) {
+            Txt("Is this your idea?", Type.heading, Modifier.padding(top = 8.dp), color = p.muted)
+            Txt("\u201C${idea.idea}\u201D", Type.title, Modifier.padding(top = 10.dp), maxLines = 3)
+            if (idea.possible == false) {
+                Txt("This one can't be done on this TV box" + (idea.why?.let { ": $it" } ?: "."), Type.body, Modifier.padding(top = 10.dp), color = p.accent, maxLines = 3)
+            }
+            Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(if (idea.possible == false) "Save it anyway" else "Yes, save my idea", {
+                    graph.ask.saveIdea(com.myframe.tv.core.Idea(System.currentTimeMillis(), idea.idea.orEmpty(), idea.possible, idea.why))
+                    pending = null
+                    reply = "Saved. Your idea is on the list, and the family will look at it soon."
+                    phase = AskPhase.ANSWERED
+                }, Modifier.focusRequester(confirmFocus), primary = true, icon = Glyph.CHECK)
+                PillButton("No, that's not it", { pending = null; reply = "Not saved. Say your idea again whenever you like."; phase = AskPhase.ANSWERED })
+            }
+            LaunchedEffect(idea) { runCatching { confirmFocus.requestFocus() } }
+            return@ScreenScaffold
         }
         if (heard.isNotBlank()) Txt("You said: “$heard”", Type.heading, Modifier.padding(top = 8.dp), color = p.muted, maxLines = 2)
         Txt(status, Type.title, Modifier.padding(top = 18.dp), color = if (phase == AskPhase.PROBLEM) p.accent else p.text, maxLines = 4)

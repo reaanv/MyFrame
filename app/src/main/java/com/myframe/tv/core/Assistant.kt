@@ -1,6 +1,8 @@
 package com.myframe.tv.core
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -20,6 +22,7 @@ enum class AssistantTarget(val id: String, val label: String, val about: String)
     YOUTUBE("youtube", "YouTube", "watch videos"),
     APPLE_MUSIC("apple_music", "Apple Music", "listen to music through Sala Sound"),
     YT_MUSIC("yt_music", "YouTube Music", "listen to music on YouTube Music"),
+    IDEA("idea", "your idea", "they wish MyFrame could do something new or work differently (a new feature); write their wish as a request"),
     NONE("none", "", "stay here and just answer the question"),
     ;
 
@@ -28,7 +31,17 @@ enum class AssistantTarget(val id: String, val label: String, val about: String)
     }
 }
 
-data class AssistantAnswer(val target: AssistantTarget, val reply: String)
+/**
+ * [idea] is the wish rewritten as one clear sentence (only for [AssistantTarget.IDEA]); [possible] is the AI's judgement
+ * of whether it can be done on this TV box (null when unknown), [why] its reason when it cannot.
+ */
+data class AssistantAnswer(
+    val target: AssistantTarget,
+    val reply: String,
+    val idea: String? = null,
+    val possible: Boolean? = null,
+    val why: String? = null,
+)
 
 /**
  * Turns a spoken or typed question into a place to go. Common requests are matched here, instantly and offline;
@@ -48,6 +61,11 @@ object AssistantRouter {
         if (q.isBlank()) return null
         fun has(vararg words: String) = words.any { q.contains(" $it ") }
         val play = playWords.any { q.contains(" $it ") }
+        // A wish for something new is kept as an idea, never treated as "open that screen".
+        if (has("feature", "features", "can you add", "please add", "could you add", "i wish", "it would be nice", "new button", "new option", "an idea", "my idea")) {
+            val idea = clean(question)
+            return AssistantAnswer(AssistantTarget.IDEA, "Here is your idea.", idea = idea)
+        }
         val target = when {
             has("youtube music", "yt music") -> AssistantTarget.YT_MUSIC
             has("apple music", "sala sound", "sala") -> AssistantTarget.APPLE_MUSIC
@@ -70,7 +88,7 @@ object AssistantRouter {
 
     fun opening(t: AssistantTarget): String = when (t) {
         AssistantTarget.PLAY_ART, AssistantTarget.PLAY_PHOTOS -> "Starting ${t.label}."
-        AssistantTarget.NONE -> ""
+        AssistantTarget.NONE, AssistantTarget.IDEA -> ""
         else -> "Opening ${t.label}."
     }
 
@@ -81,6 +99,9 @@ object AssistantRouter {
         append("{\"target\":\"<id>\",\"reply\":\"<one short friendly sentence>\"}. Valid ids:\n")
         AssistantTarget.entries.forEach { append("- ").append(it.id).append(": ").append(it.about).append('\n') }
         append("If they ask a general question that is not about these places, use \"none\" and answer it in one or two short sentences. ")
+        append("If they wish MyFrame could do something new, use \"idea\" and add \"idea\": their wish as one clear sentence starting with a verb, ")
+        append("\"possible\": true if a picture-frame app on a small Android TV box with internet could do it, otherwise false, ")
+        append("and \"why\": one short plain reason when it is false. If what they want already exists, use that place instead and say so. ")
         append("Never invent other ids. Never ask for personal details.")
     }
 
@@ -93,6 +114,13 @@ object AssistantRouter {
         val target = AssistantTarget.byId(obj["target"]?.jsonPrimitive?.contentOrNull) ?: return null
         val reply = obj["reply"]?.jsonPrimitive?.contentOrNull?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_REPLY).orEmpty()
         if (target == AssistantTarget.NONE && reply.isEmpty()) return null
+        if (target == AssistantTarget.IDEA) {
+            val idea = obj["idea"]?.jsonPrimitive?.contentOrNull?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_REPLY)
+            if (idea.isNullOrEmpty()) return null
+            val possible = (obj["possible"] as? JsonPrimitive)?.booleanOrNull
+            val why = obj["why"]?.jsonPrimitive?.contentOrNull?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_REPLY)?.takeIf { it.isNotEmpty() }
+            return AssistantAnswer(target, reply.ifEmpty { "Here is your idea." }, idea, possible, if (possible == false) why else null)
+        }
         return AssistantAnswer(target, reply.ifEmpty { opening(target) })
     }
 }
