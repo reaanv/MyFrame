@@ -58,6 +58,21 @@ object AssistantRouter {
 
     private val playWords = setOf("play", "start", "begin", "slideshow", "slide", "run", "put")
 
+    /**
+     * Words of plain command language. A question made only of these may open a screen straight away; any other word
+     * ("weather", "birthdays") means it may be a wish, so it is never acted on without a check (F-2b9f2d6a).
+     */
+    private val known = (
+        "i me my mine we our us you your the a an to on in of for and with from at please can could would will want like " +
+        "d let s see show open play start go take put watch listen where are is how do what it this that some all now back " +
+        "up get give turn switch look view display find them there here again just too also be am more other " +
+        "family pictures picture photo photos art painting paintings gallery artwork artworks slideshow slide run begin " +
+        "music song songs apple sala sound youtube yt video videos settings setting options album albums collection collections " +
+        "mixed mix both apps app applications home main menu screen upload send phone qr pin change adjust speed faster slower " +
+        "timing longer shorter dim dimmer dimming brightness brighter darker clock frame frames border borders " +
+        "make night day evening morning little bit lot much so very when time"
+        ).split(' ').toSet()
+
     fun clean(question: String): String = question.replace(Regex("\\s+"), " ").trim().take(MAX_QUESTION)
 
     /** A match for everyday requests, or null when the question needs the AI. */
@@ -94,6 +109,9 @@ object AssistantRouter {
             has("home", "main menu", "menu", "start screen") -> AssistantTarget.HOME
             else -> null
         } ?: return null
+        // Not plain command language: offer the screen on the double-check instead of opening it.
+        val words = q.trim().split(' ').filter { it.isNotEmpty() }
+        if (words.any { it !in known }) return AssistantAnswer(AssistantTarget.IDEA, "Here is your idea.", idea = clean(question).take(MAX_IDEA), existing = target)
         return AssistantAnswer(target, opening(target))
     }
 

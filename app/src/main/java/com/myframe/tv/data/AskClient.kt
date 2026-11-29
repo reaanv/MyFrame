@@ -67,6 +67,8 @@ class AskClient(private val context: Context) {
             val answer = withContext(Dispatchers.IO) { runCatching { call(model, key, q) }.getOrNull() } ?: continue
             // A wish stays an idea whatever the AI answers: a suggested screen is only offered, after confirmation (F-74eda5a5).
             if (local?.target == AssistantTarget.IDEA && answer.target != AssistantTarget.IDEA) {
+                // A plain answer (no action) to a question that only looked like a wish is safe to show as it is.
+                if (answer.target == AssistantTarget.NONE && local.existing != null) return answer
                 val offer = answer.target.takeIf { it != AssistantTarget.NONE }
                 return local.copy(reply = answer.reply.ifBlank { local.reply }, existing = offer)
             }

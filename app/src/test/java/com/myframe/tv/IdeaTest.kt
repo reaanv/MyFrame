@@ -56,6 +56,17 @@ class IdeaTest {
         assertFalse(AssistantRouter.needsClassification("start the paintings"))
     }
 
+    /** F-2b9f2d6a: anything beyond plain command words is never opened directly; the screen is only offered. */
+    @Test fun unfamiliarWordsAreNeverOpenedDirectly() {
+        for (q in listOf("I would like weather on my photos", "I want weather on my photos", "Could you show the weather on my photos?")) {
+            val a = AssistantRouter.local(q)
+            assertEquals(q, AssistantTarget.IDEA, a?.target)
+            assertEquals(q, AssistantTarget.PHOTOS, a?.existing)
+        }
+        assertEquals(AssistantTarget.PHOTOS, AssistantRouter.local("show my family pictures")?.target)
+        assertNull(AssistantRouter.local("show my family pictures")?.existing)
+    }
+
     /** F-e7907fda: an accepted idea keeps all its text through storage. */
     @Test fun longIdeasKeepTheirTextThroughStorage() {
         val long = "I wish " + "x".repeat(AssistantRouter.MAX_IDEA)
