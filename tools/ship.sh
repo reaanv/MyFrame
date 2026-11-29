@@ -173,9 +173,10 @@ BACK=$(sha256sum "$DESK/handoff/verify/MyFrame.apk" | cut -d' ' -f1)
 say "release asset hash verified: $SHA"
 
 say "-- site deploy"
-mkdir -p site/.vercel
-echo '{"projectId":"prj_My58kySAbxNDvPPqEsfHowFPfpnO","orgId":"team_NAIMXHJHWreWidGklu6brcqS"}' > site/.vercel/project.json
-( cd site && vercel deploy --prod --yes 2>&1 | tee -a "$LOG" )
+# The Vercel project's Root Directory is "site", so deploy from the repository root (running inside site/ doubles the path).
+mkdir -p .vercel
+echo '{"projectId":"prj_My58kySAbxNDvPPqEsfHowFPfpnO","orgId":"team_NAIMXHJHWreWidGklu6brcqS"}' > .vercel/project.json
+vercel deploy --prod --yes 2>&1 | tee -a "$LOG"
 
 say "-- live checks"
 sleep 15
