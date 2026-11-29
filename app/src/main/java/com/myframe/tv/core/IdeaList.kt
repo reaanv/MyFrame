@@ -8,7 +8,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
@@ -32,15 +31,18 @@ object IdeaList {
     fun decode(text: String?): List<Idea> {
         if (text.isNullOrBlank()) return emptyList()
         val arr = runCatching { Json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return emptyList()
+        // Each entry is read on its own: one damaged record never hides the others (F-51f06b30).
         return arr.mapNotNull { e ->
-            val o = e as? JsonObject ?: return@mapNotNull null
-            val t = o["text"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            Idea(
-                at = (o["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
-                text = t.take(AssistantRouter.MAX_REPLY),
-                possible = (o["possible"] as? JsonPrimitive)?.booleanOrNull,
-                why = o["why"]?.jsonPrimitive?.contentOrNull,
-            )
+            runCatching {
+                val o = e as? JsonObject ?: return@runCatching null
+                val t = (o["text"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return@runCatching null
+                Idea(
+                    at = (o["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                    text = t.take(AssistantRouter.MAX_IDEA),
+                    possible = (o["possible"] as? JsonPrimitive)?.booleanOrNull,
+                    why = (o["why"] as? JsonPrimitive)?.contentOrNull,
+                )
+            }.getOrNull()
         }.takeLast(MAX)
     }
 

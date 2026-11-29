@@ -39,6 +39,30 @@ class IdeaTest {
         assertEquals(1, IdeaList.decode("""[{"text":"ok"},{"nope":1},5]""").size)
     }
 
+    /** F-2b9f2d6a: other ways of wishing are ideas too, before any destination word. */
+    @Test fun moreWishPhrasingsAreIdeas() {
+        assertEquals(AssistantTarget.IDEA, AssistantRouter.local("I would like a weather clock on my photos")?.target)
+        assertEquals(AssistantTarget.IDEA, AssistantRouter.local("is it possible to show birthdays")?.target)
+        assertEquals(AssistantTarget.IDEA, AssistantRouter.local("we want an extra button for the news")?.target)
+        assertEquals(AssistantTarget.PHOTOS, AssistantRouter.local("I want to see my photos")?.target)
+        assertEquals(AssistantTarget.SETTINGS, AssistantRouter.local("can you make the pictures dimmer")?.target)
+    }
+
+    /** F-e7907fda: an accepted idea keeps all its text through storage. */
+    @Test fun longIdeasKeepTheirTextThroughStorage() {
+        val long = "I wish " + "x".repeat(AssistantRouter.MAX_IDEA)
+        val idea = AssistantRouter.local(long)!!.idea!!
+        assertEquals(AssistantRouter.MAX_IDEA, idea.length)
+        val stored = IdeaList.decode(IdeaList.encode(listOf(Idea(1L, idea, null, null))))
+        assertEquals(idea, stored.single().text)
+    }
+
+    /** F-51f06b30: a damaged entry is skipped, the rest still load. */
+    @Test fun damagedEntriesAreSkippedOneByOne() {
+        val list = IdeaList.decode("""[{"text":{"x":1}},{"text":"kept","why":[1,2]},{"text":"also kept","at":"soon"}]""")
+        assertEquals(listOf("kept", "also kept"), list.map { it.text })
+    }
+
     @Test fun theListIsCapped() {
         var l = emptyList<Idea>()
         repeat(IdeaList.MAX + 10) { l = IdeaList.add(l, Idea(it.toLong(), "idea $it", null, null)) }

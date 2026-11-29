@@ -63,8 +63,13 @@ class AskClient(private val context: Context) {
         if (local != null && (local.target != AssistantTarget.IDEA || key == null)) return local
         if (key == null) return AssistantAnswer(AssistantTarget.NONE, "I can help with things like \"show my photos\", \"start the paintings\" or \"open YouTube\".")
         for (model in MODELS) {
-            val answer = withContext(Dispatchers.IO) { runCatching { call(model, key, q) }.getOrNull() }
-            if (answer != null) return answer
+            val answer = withContext(Dispatchers.IO) { runCatching { call(model, key, q) }.getOrNull() } ?: continue
+            // A wish stays an idea whatever the AI answers: a suggested screen is only offered, after confirmation (F-74eda5a5).
+            if (local?.target == AssistantTarget.IDEA && answer.target != AssistantTarget.IDEA) {
+                val offer = answer.target.takeIf { it != AssistantTarget.NONE }
+                return local.copy(reply = answer.reply.ifBlank { local.reply }, existing = offer)
+            }
+            return answer
         }
         return local ?: AssistantAnswer(AssistantTarget.NONE, "I can't reach the internet helper right now. Try \"show my photos\" or \"start the paintings\".")
     }
@@ -100,7 +105,7 @@ class AskClient(private val context: Context) {
     }
 
     /** The family's saved ideas, oldest first. */
-    fun ideas(): List<com.myframe.tv.core.Idea> = com.myframe.tv.core.IdeaList.decode(prefs.getString(IDEAS, null))
+    fun ideas(): List<com.myframe.tv.core.Idea> = runCatching { com.myframe.tv.core.IdeaList.decode(prefs.getString(IDEAS, null)) }.getOrDefault(emptyList())
 
     fun saveIdea(idea: com.myframe.tv.core.Idea) {
         prefs.edit().putString(IDEAS, com.myframe.tv.core.IdeaList.encode(com.myframe.tv.core.IdeaList.add(ideas(), idea))).apply()

@@ -220,6 +220,10 @@ fun AskScreen() {
             if (idea.possible == false) {
                 Txt("This one can't be done on this TV box" + (idea.why?.let { ": $it" } ?: "."), Type.body, Modifier.padding(top = 10.dp), color = p.accent, maxLines = 3)
             }
+            val existing = idea.existing
+            if (existing != null) {
+                Txt("MyFrame may already do this: " + idea.reply, Type.body, Modifier.padding(top = 10.dp), color = p.accent, maxLines = 3)
+            }
             Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(if (idea.possible == false) "Save it anyway" else "Yes, save my idea", {
                     graph.ask.saveIdea(com.myframe.tv.core.Idea(System.currentTimeMillis(), idea.idea.orEmpty(), idea.possible, idea.why))
@@ -227,6 +231,7 @@ fun AskScreen() {
                     reply = "Saved. Your idea is on the list, and the family will look at it soon."
                     phase = AskPhase.ANSWERED
                 }, Modifier.focusRequester(confirmFocus), primary = true, icon = Glyph.CHECK)
+                if (existing != null) PillButton("Open ${existing.label}", { pending = null; phase = AskPhase.ANSWERED; reply = AssistantRouter.opening(existing); scope.launch { open(existing) } })
                 PillButton("No, that's not it", { pending = null; reply = "Not saved. Say your idea again whenever you like."; phase = AskPhase.ANSWERED })
             }
             LaunchedEffect(idea) { runCatching { confirmFocus.requestFocus() } }

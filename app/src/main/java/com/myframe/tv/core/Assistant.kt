@@ -41,6 +41,8 @@ data class AssistantAnswer(
     val idea: String? = null,
     val possible: Boolean? = null,
     val why: String? = null,
+    /** For an idea that MyFrame may already do: the place that does it, offered (never opened) after confirmation. */
+    val existing: AssistantTarget? = null,
 )
 
 /**
@@ -50,6 +52,9 @@ data class AssistantAnswer(
 object AssistantRouter {
     const val MAX_QUESTION = 300
     const val MAX_REPLY = 240
+
+    /** One limit for an idea everywhere: routing, confirmation and storage (F-e7907fda). */
+    const val MAX_IDEA = MAX_QUESTION
 
     private val playWords = setOf("play", "start", "begin", "slideshow", "slide", "run", "put")
 
@@ -61,11 +66,17 @@ object AssistantRouter {
         if (q.isBlank()) return null
         fun has(vararg words: String) = words.any { q.contains(" $it ") }
         val play = playWords.any { q.contains(" $it ") }
-        // A wish for something new is kept as an idea, never treated as "open that screen".
-        if (has("feature", "features", "can you add", "please add", "could you add", "i wish", "it would be nice", "new button", "new option", "an idea", "my idea")) {
-            val idea = clean(question)
-            return AssistantAnswer(AssistantTarget.IDEA, "Here is your idea.", idea = idea)
-        }
+        // A wish for something new is kept as an idea, never treated as "open that screen" (F-2b9f2d6a). It is checked before
+        // any destination word, so "I would like a weather clock" is an idea, not Settings.
+        val strongWish = has(
+            "feature", "features", "can you add", "please add", "could you add", "i wish", "it would be nice", "would be nice",
+            "would be great", "new button", "new option", "an idea", "my idea", "is it possible", "make it possible",
+            "should be able", "can myframe", "could myframe",
+        )
+        // "I would like a…", "we want an extra…": asking for a thing, unlike "I want to see my photos".
+        val softWish = has("i would like", "i d like", "i want", "we want", "we would like", "can you make", "could you make") &&
+            has("a", "an", "new", "extra", "another")
+        if (strongWish || softWish) return AssistantAnswer(AssistantTarget.IDEA, "Here is your idea.", idea = clean(question).take(MAX_IDEA))
         val target = when {
             has("youtube music", "yt music") -> AssistantTarget.YT_MUSIC
             has("apple music", "sala sound", "sala") -> AssistantTarget.APPLE_MUSIC
@@ -115,7 +126,7 @@ object AssistantRouter {
         val reply = obj["reply"]?.jsonPrimitive?.contentOrNull?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_REPLY).orEmpty()
         if (target == AssistantTarget.NONE && reply.isEmpty()) return null
         if (target == AssistantTarget.IDEA) {
-            val idea = obj["idea"]?.jsonPrimitive?.contentOrNull?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_REPLY)
+            val idea = obj["idea"]?.jsonPrimitive?.contentOrNull?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_IDEA)
             if (idea.isNullOrEmpty()) return null
             val possible = (obj["possible"] as? JsonPrimitive)?.booleanOrNull
             val why = obj["why"]?.jsonPrimitive?.contentOrNull?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_REPLY)?.takeIf { it.isNotEmpty() }
