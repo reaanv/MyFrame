@@ -25,7 +25,7 @@ enum class PlayOrder(val label: String) { SEQUENTIAL("In order"), SHUFFLE("Shuff
 enum class RepeatMode(val label: String) { ALL("Repeat all"), ONE("Repeat one"), OFF("Play once") }
 
 @Serializable
-enum class SourceType { ALL_ART, FAV_ART, ALL_PHOTOS, FAV_PHOTOS, COLLECTION }
+enum class SourceType { ALL_ART, FAV_ART, ALL_PHOTOS, FAV_PHOTOS, COLLECTION, NEW_ART }
 
 @Serializable
 data class Source(val type: SourceType, val collectionId: Long = 0)
@@ -92,6 +92,8 @@ data class PlaybackConfig(
     val showClock: Boolean = false,
     val showDate: Boolean = false,
     val showFilename: Boolean = false,
+    /** Three photographs on one slide (a large one and two stacked); paintings and framed slides are unaffected. */
+    val collage: Boolean = false,
     val frame: FrameConfig = FrameConfig.of(FrameStyle.BORDERLESS),
 )
 

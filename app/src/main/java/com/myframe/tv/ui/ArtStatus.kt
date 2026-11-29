@@ -142,7 +142,7 @@ fun ArtUpdateBanner(modifier: Modifier = Modifier) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlyphIcon(Glyph.INFO, p.accent, Modifier.size(16.dp))
                 Txt(
-                    "New paintings paused: ${problem.title}. Press OK to fix.", Type.caption,
+                    "New paintings paused: ${problem.title}. Press OK to retry or fix.", Type.caption,
                     Modifier.padding(start = 8.dp), color = if (focused) p.accent else p.text, maxLines = 1,
                 )
             }

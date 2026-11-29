@@ -122,11 +122,17 @@ interface MediaSource<T> {
     suspend fun art(favOnly: Boolean): List<T>
     suspend fun photos(favOnly: Boolean): List<T>
     suspend fun collection(id: Long): List<T>
+
+    /** Downloaded paintings added since [sinceMs] (epoch milliseconds), newest first. */
+    suspend fun recentArt(sinceMs: Long): List<T> = emptyList()
 }
 
 object PlaylistBuilder {
     /** Concatenates the sources in order, dropping repeats so an item in two sources plays once. */
-    suspend fun <T> build(sources: List<Source>, from: MediaSource<T>, idOf: (T) -> Long): List<T> {
+    /** How far back "new paintings" reaches. */
+    const val NEW_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
+
+    suspend fun <T> build(sources: List<Source>, from: MediaSource<T>, now: Long = System.currentTimeMillis(), idOf: (T) -> Long): List<T> {
         val seen = HashSet<Long>()
         val out = ArrayList<T>()
         for (s in sources) {
@@ -136,6 +142,7 @@ object PlaylistBuilder {
                 SourceType.ALL_PHOTOS -> from.photos(false)
                 SourceType.FAV_PHOTOS -> from.photos(true)
                 SourceType.COLLECTION -> from.collection(s.collectionId)
+                SourceType.NEW_ART -> from.recentArt(now - NEW_WINDOW_MS)
             }
             for (m in part) if (seen.add(idOf(m))) out += m
         }

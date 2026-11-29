@@ -98,6 +98,9 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE kind = 'ART' AND hidden = 0 ORDER BY id")
     fun observeArt(): Flow<List<Media>>
 
+    @Query("SELECT * FROM media WHERE kind = 'ART' AND hidden = 0 AND sourceUrl LIKE 'manifest:%' AND addedAt >= :since ORDER BY addedAt DESC, id DESC")
+    suspend fun recentDownloads(since: Long): List<Media>
+
     @Query("SELECT * FROM media WHERE kind = 'ART' ORDER BY id")
     fun observeArtAll(): Flow<List<Media>>
 

@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
@@ -64,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.myframe.tv.core.CollageLayout
 import com.myframe.tv.core.FrameConfig
 import com.myframe.tv.core.FrameGeometry
 import com.myframe.tv.core.FrameStyle
@@ -97,7 +99,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-class Slide(val media: Media, val image: ImageBitmap, val blur: ImageBitmap?, val faces: List<NormRect>? = null) {
+/** [tiles] holds the two extra photographs of a collage slide; empty for a normal slide. */
+class Slide(val media: Media, val image: ImageBitmap, val blur: ImageBitmap?, val faces: List<NormRect>? = null, val tiles: List<ImageBitmap> = emptyList()) {
     fun placement(whole: Boolean = false, framed: Boolean = false): PicturePolicy.Placement = media.placement(image.width, image.height, faces, whole, framed)
 }
 
@@ -128,6 +131,10 @@ fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Mod
         val lay = FrameGeometry.compute(size.width, size.height, srcW, srcH, frame, placement.scale, placement.alignX, placement.alignY, if (placement.whole) 1f else slide.media.zoom)
         val hasMount = frame.mountThickness > 0.001f
         drawRect(Color(frame.backgroundColor))
+        if (slide.tiles.size == CollageLayout.TILES - 1 && !hasMount) {
+            drawCollage(slide, size.width, size.height)
+            return@Canvas
+        }
 
         val blur = slide.blur
         if (blur != null && (placement.blurBackdrop || config.blurBackground) && !hasMount) {
@@ -173,6 +180,26 @@ fun FramedPicture(slide: Slide, config: PlaybackConfig, modifier: Modifier = Mod
                 drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent), o.left, o.left + d), Offset(o.left, o.top), Size(d, o.height))
             }
         }
+    }
+}
+
+/** The three tiles of a collage, each cover-cropped so no picture is stretched and no tile has bars. */
+private fun DrawScope.drawCollage(slide: Slide, w: Float, h: Float) {
+    val images = listOf(slide.image) + slide.tiles
+    CollageLayout.tiles(w, h).forEachIndexed { i, t ->
+        val img = images[i]
+        val tileAspect = t.width / t.height
+        val imgAspect = img.width.toFloat() / img.height
+        val sw: Int
+        val sh: Int
+        if (imgAspect > tileAspect) { sh = img.height; sw = (img.height * tileAspect).roundToInt() } else { sw = img.width; sh = (img.width / tileAspect).roundToInt() }
+        val sx = ((img.width - sw) / 2f).roundToInt()
+        val sy = ((img.height - sh) * PicturePolicy.UPPER_CENTRE).roundToInt()
+        drawImage(
+            img, srcOffset = IntOffset(sx, sy), srcSize = IntSize(max(1, sw), max(1, sh)),
+            dstOffset = IntOffset(t.left.roundToInt(), t.top.roundToInt()), dstSize = IntSize(max(1, t.width.roundToInt()), max(1, t.height.roundToInt())),
+            filterQuality = FilterQuality.Medium,
+        )
     }
 }
 
@@ -305,11 +332,14 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
     }
     fun step(forward: Boolean) {
         val e = engine ?: return
-        if (if (forward) e.next() else e.previous()) tick++
+        // A collage shows three photographs, so one step moves past all three.
+        var moved = false
+        repeat(if (front?.tiles.isNullOrEmpty()) 1 else CollageLayout.TILES) { if (if (forward) e.next() else e.previous()) moved = true }
+        if (moved) tick++
     }
     fun patch(m: Media) {
         items = items + (m.id to m)
-        front?.let { if (it.media.id == m.id) front = Slide(m, it.image, it.blur, it.faces) }
+        front?.let { if (it.media.id == m.id) front = Slide(m, it.image, it.blur, it.faces, it.tiles) }
         scope.launch { graph.repo.media.update(m) }
     }
 
@@ -329,8 +359,20 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
             )
         }
 
+        // The two photographs that follow the current one, when a collage applies to it (photos only, no frame, not "whole").
+        suspend fun collageTiles(m: Media): List<ImageBitmap> {
+            val e = engine ?: return emptyList()
+            if (!config.collage || whole || m.kind != MediaKind.PHOTO || eff.frame.decorated) return emptyList()
+            val following = listOf(1, 2).mapNotNull { d -> e.items.getOrNull(e.position + d)?.let { items[it] } }
+            if (following.size < 2 || following.any { it.kind != MediaKind.PHOTO }) return emptyList()
+            val tileW = ((w - 8) / 3f).roundToInt()
+            val tileH = (h / 2f).roundToInt()
+            val out = following.mapNotNull { graph.images.full(it, tileW, tileH)?.asImageBitmap() }
+            return if (out.size == 2) out else emptyList()
+        }
+
         // Load the current picture, then run the transition from the previous one.
-        LaunchedEffect(currentId, whole, w, h, eff.blurBackground, eff.frame, eff.scaleMode, config.kenBurns, visible) {
+        LaunchedEffect(currentId, whole, w, h, eff.blurBackground, eff.frame, eff.scaleMode, config.kenBurns, config.collage, visible) {
             if (!visible) {
                 front = null
                 back = null
@@ -352,7 +394,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
             val blur = if (placement.blurBackdrop || eff.blurBackground) graph.images.blurred(m)?.asImageBitmap() else null
             val previous = front
             if (previous?.media?.id != m.id) back = previous
-            front = Slide(m, bmp.asImageBitmap(), blur, faces)
+            front = Slide(m, bmp.asImageBitmap(), blur, faces, collageTiles(m))
             preset?.let { graph.repo.presets.setLast(it.id, m.id) }
             launch { engine?.peekNext()?.let { id -> items[id]?.let { n -> sizeFor(n).let { (nw, nh) -> graph.images.full(n, nw, nh) } } } }
             motion.snapTo(0f)
@@ -373,7 +415,9 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
             if (config.kenBurns) launch { motion.animateTo(1f, tween(ms.coerceAtMost(180_000L).toInt(), easing = LinearEasing)) }
             if (!config.autoAdvance) return@LaunchedEffect
             delay(ms)
-            if (engine?.next(auto = true) == true) tick++
+            var moved = false
+            repeat(if (front?.tiles.isNullOrEmpty()) 1 else CollageLayout.TILES) { if (engine?.next(auto = true) == true) moved = true }
+            if (moved) tick++
         }
 
         LaunchedEffect(menu, loaded) { if (!menu) runCatching { rootFocus.requestFocus() } }
@@ -496,7 +540,7 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                         PillButton("Favourite", { patch(m.copy(favorite = !m.favorite)) }, selected = m.favorite, icon = Glyph.HEART)
                         PillButton(if (config.autoAdvance) "Hold" else "Resume", { change { it.copy(autoAdvance = !it.autoAdvance) } }, selected = !config.autoAdvance, icon = Glyph.HOLD)
                         PillButton("Time: " + formatDuration(m.durationSec), { patch(m.copy(durationSec = TIME_STEPS[(TIME_STEPS.indexOf(m.durationSec) + 1).mod(TIME_STEPS.size)])) })
-                        if (f?.placement(whole, config.frame.decorated)?.scale == ScaleMode.FILL) {
+                        if (f?.tiles.isNullOrEmpty() && f?.placement(whole, config.frame.decorated)?.scale == ScaleMode.FILL) {
                             val i = CROP_STEPS.indexOfFirst { it.first == m.alignX && it.second == m.alignY }.coerceAtLeast(0)
                             PillButton("Crop: " + CROP_NAMES[i], { CROP_STEPS[(i + 1) % CROP_STEPS.size].let { (x, y) -> patch(m.copy(alignX = x, alignY = y)) } })
                         }

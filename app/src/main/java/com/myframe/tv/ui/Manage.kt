@@ -62,6 +62,7 @@ private fun sourcesSummary(config: PlaybackConfig, albums: List<Album>): String 
             SourceType.ALL_PHOTOS -> "All photographs"
             SourceType.FAV_PHOTOS -> "Favourite photographs"
             SourceType.COLLECTION -> albums.firstOrNull { it.id == s.collectionId }?.name ?: "Collection"
+            SourceType.NEW_ART -> "New paintings (last 7 days)"
         }
     }.ifEmpty { "No sources chosen" }
 
@@ -179,6 +180,7 @@ fun EditorScreen(presetId: Long) {
                 ChoiceRow("Looping", RepeatMode.entries.map { it to it.label }, config.repeat, { v -> edit { it.copy(repeat = v) } }, Modifier.remembered(memory, "repeat"))
                 ChoiceRow("Transition", Transition.entries.map { it to it.label }, config.transition, { v -> edit { it.copy(transition = v) } }, Modifier.remembered(memory, "transition"))
                 ChoiceRow("Transition speed", SPEEDS, SPEEDS.minBy { abs(it.first - config.transitionMs) }.first, { v -> edit { it.copy(transitionMs = v) } }, Modifier.remembered(memory, "speed"))
+                ToggleRow("Photo collage", config.collage, { v -> edit { it.copy(collage = v) } }, Modifier.remembered(memory, "collage"), "Shows three photographs at once. Paintings stay full screen, and a frame or mount turns it off.")
                 ChoiceRow("Movement", listOf(false to "None", true to "Slow drift"), config.kenBurns, { v -> edit { it.copy(kenBurns = v) } }, Modifier.remembered(memory, "motion"), "Slow drift gently zooms each picture. None keeps everything perfectly still.")
                 ToggleRow("Blurred backdrop", config.blurBackground, { v -> edit { it.copy(blurBackground = v) } }, Modifier.remembered(memory, "blur"), "Without a mount, fills any space around a picture shown whole with a soft blur of the picture.")
 
@@ -219,7 +221,7 @@ fun EditorScreen(presetId: Long) {
 
     if (choosingSources) {
         val options = listOf(
-            Source(SourceType.ALL_ART) to "All paintings", Source(SourceType.FAV_ART) to "Favourite paintings",
+            Source(SourceType.ALL_ART) to "All paintings", Source(SourceType.FAV_ART) to "Favourite paintings", Source(SourceType.NEW_ART) to "New paintings (last 7 days)",
             Source(SourceType.ALL_PHOTOS) to "All photographs", Source(SourceType.FAV_PHOTOS) to "Favourite photographs",
         ) + albumInfos.map { Source(SourceType.COLLECTION, it.album.id) to "${it.album.name} (${it.itemCount})" }
         Dialog(onDismissRequest = { choosingSources = false }) {

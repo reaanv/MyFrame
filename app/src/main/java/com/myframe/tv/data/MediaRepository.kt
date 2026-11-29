@@ -180,6 +180,9 @@ class MediaRepository(
         val all = media.list(MediaKind.ART, favOnly)
         return if (favOnly) all else com.myframe.tv.core.CoverPolicy.rotation(all, { it.width }, { it.height })
     }
+    /** New downloads that fill the screen without heavy cropping, like the normal rotation. */
+    override suspend fun recentArt(sinceMs: Long): List<Media> =
+        media.recentDownloads(sinceMs).filter { com.myframe.tv.core.CoverPolicy.cropFraction(it.width, it.height) <= com.myframe.tv.core.CoverPolicy.MAX_CROP + 1e-4f }
     override suspend fun photos(favOnly: Boolean): List<Media> = media.list(MediaKind.PHOTO, favOnly)
     override suspend fun collection(id: Long): List<Media> = albums.items(id).filter { !it.hidden }
 

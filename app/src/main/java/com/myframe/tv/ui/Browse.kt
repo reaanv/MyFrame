@@ -209,6 +209,9 @@ fun ArtScreen() {
     var manage by rememberSaveable { mutableStateOf(false) }
     val shown = if (manage) all else all.filter { !it.hidden }
     val favOnly = config?.sources?.any { it.type == SourceType.FAV_ART } == true
+    val newOnly = config?.sources?.any { it.type == SourceType.NEW_ART } == true
+    val newSince = remember { System.currentTimeMillis() - com.myframe.tv.core.PlaylistBuilder.NEW_WINDOW_MS }
+    val newCount = remember(all) { all.count { !it.hidden && it.sourceUrl.startsWith("manifest:") && it.addedAt >= newSince } }
 
     ScreenScaffold(
         "Art Mode", overline = "Gallery",
@@ -219,9 +222,15 @@ fun ArtScreen() {
                 PillButton(if (config.order == PlayOrder.SHUFFLE) "Shuffle" else "In order", {
                     scope.launch { graph.repo.updateConfig(preset.id) { it.copy(order = if (it.order == PlayOrder.SHUFFLE) PlayOrder.SEQUENTIAL else PlayOrder.SHUFFLE) } }
                 }, Modifier.remembered(memory, "order"), selected = config.order == PlayOrder.SHUFFLE, icon = Glyph.SHUFFLE)
-                PillButton(if (favOnly) "Favourites only" else "All artworks", {
-                    scope.launch { graph.repo.updateConfig(preset.id) { it.copy(sources = listOf(Source(if (favOnly) SourceType.ALL_ART else SourceType.FAV_ART))) } }
-                }, Modifier.remembered(memory, "fav"), selected = favOnly, icon = Glyph.HEART)
+                // All artworks, then favourites, then (when there are any) paintings added in the last week.
+                PillButton(if (newOnly) "New this week ($newCount)" else if (favOnly) "Favourites only" else "All artworks", {
+                    val next = when {
+                        newOnly -> SourceType.ALL_ART
+                        favOnly -> if (newCount > 0) SourceType.NEW_ART else SourceType.ALL_ART
+                        else -> SourceType.FAV_ART
+                    }
+                    scope.launch { graph.repo.updateConfig(preset.id) { it.copy(sources = listOf(Source(next))) } }
+                }, Modifier.remembered(memory, "fav"), selected = favOnly || newOnly, icon = if (newOnly) Glyph.INFO else Glyph.HEART)
                 PillButton("Frame and slideshow", { nav.go(Screen.Editor(preset.id)) }, Modifier.remembered(memory, "edit"), icon = Glyph.GEAR)
                 PillButton(if (manage) "Done" else "Manage", { manage = !manage }, Modifier.remembered(memory, "manage"), selected = manage)
             }
