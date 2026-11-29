@@ -15,10 +15,10 @@ KEY="$(grep -m1 '^NVIDIA_NIM_API_KEY=' "$ENV_FILE" | cut -d= -f2- | tr -d '\r\n 
 adb connect "$IP" >/dev/null 2>&1
 adb -s "$IP" get-state >/dev/null 2>&1 || { echo "Stick not reachable at $IP"; exit 1; }
 
-TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
+TMP="$(cygpath -m "${TEMP:-/tmp}")/myframe-ai-key.$$"; trap 'rm -f "$TMP"' EXIT
 printf '%s' "$KEY" > "$TMP"
 adb -s "$IP" shell mkdir -p "$INBOX" </dev/null
-adb -s "$IP" push "$TMP" "$INBOX/ai-key.txt" >/dev/null
+adb -s "$IP" push "$TMP" "$INBOX/ai-key.txt" >/dev/null || { echo "Could not copy the key to the box"; exit 1; }
 adb -s "$IP" shell 'am force-stop com.myframe.tv; am start -n com.myframe.tv/.MainActivity' </dev/null >/dev/null 2>&1
 for i in $(seq 1 15); do
   sleep 2
