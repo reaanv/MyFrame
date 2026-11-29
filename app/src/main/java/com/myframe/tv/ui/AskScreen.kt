@@ -60,6 +60,10 @@ fun AskScreen() {
     var heard by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
+    // True once the speech service reports a voice, even before any words arrive.
+    var speaking by remember { mutableStateOf(false) }
+    // Each listening attempt gets a number; callbacks from an abandoned attempt are ignored (F-008e7f0f).
+    val session = remember { intArrayOf(0) }
     val voice = remember { runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false) }
     val recognizer = remember { if (voice) runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull() else null }
     DisposableEffect(Unit) { onDispose { runCatching { recognizer?.destroy() } } }
@@ -107,22 +111,27 @@ fun AskScreen() {
 
     fun listen() {
         val r = recognizer ?: run { typing = true; return }
-        heard = ""; reply = ""
+        heard = ""; reply = ""; speaking = false
+        val mine = ++session[0]
+        fun live() = mine == session[0]
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { phase = AskPhase.LISTENING }
-            override fun onBeginningOfSpeech() = Unit
+            override fun onReadyForSpeech(params: Bundle?) { if (live()) phase = AskPhase.LISTENING }
+            override fun onBeginningOfSpeech() { if (live()) speaking = true }
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() { phase = AskPhase.THINKING }
+            override fun onEndOfSpeech() { if (live()) phase = AskPhase.THINKING }
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
             override fun onPartialResults(partialResults: Bundle?) {
+                if (!live()) return
                 partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { heard = it }
             }
             override fun onResults(results: Bundle?) {
+                if (!live()) return
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (text.isBlank()) { phase = AskPhase.PROBLEM; reply = "I didn't hear anything. Press Speak again and talk after a moment." } else answer(text)
             }
             override fun onError(error: Int) {
+                if (!live()) return
                 phase = AskPhase.PROBLEM
                 reply = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't hear anything. Press Speak again and talk after a moment."
@@ -154,19 +163,25 @@ fun AskScreen() {
     LaunchedEffect(Unit) { start() }
 
     // Some speech services end without reporting "nothing heard"; never leave the screen waiting on silence.
-    LaunchedEffect(phase, heard) {
-        if ((phase == AskPhase.THINKING || phase == AskPhase.LISTENING) && heard.isBlank()) {
-            delay(if (phase == AskPhase.LISTENING) 12_000 else 6_000)
-            if (heard.isBlank()) {
-                runCatching { recognizer?.cancel() }
-                phase = AskPhase.PROBLEM
-                reply = "I didn't hear anything. Press Speak again and talk, or choose Type instead."
-            }
+    // Limits: 12 s of silence before anyone speaks, 30 s for one question, 8 s for the words after speech ends (F-93b7a7ce).
+    LaunchedEffect(phase, heard, speaking) {
+        val wait = when {
+            phase == AskPhase.LISTENING && !speaking && heard.isBlank() -> 12_000L
+            phase == AskPhase.LISTENING -> 30_000L
+            phase == AskPhase.THINKING && heard.isBlank() -> 8_000L
+            else -> return@LaunchedEffect
         }
+        delay(wait)
+        session[0]++
+        runCatching { recognizer?.cancel() }
+        if (heard.isNotBlank() && phase == AskPhase.LISTENING) { answer(heard); return@LaunchedEffect }
+        phase = AskPhase.PROBLEM
+        reply = if (speaking) "I couldn't make out the words. Press Speak again, or choose Type instead."
+        else "I didn't hear anything. Press Speak again and talk, or choose Type instead."
     }
 
     // Typing stops the microphone, so the two never compete.
-    LaunchedEffect(typing) { if (typing) runCatching { recognizer?.cancel() } }
+    LaunchedEffect(typing) { if (typing) { session[0]++; runCatching { recognizer?.cancel() } } }
 
     ScreenScaffold(
         "Ask MyFrame", overline = "Voice helper",
