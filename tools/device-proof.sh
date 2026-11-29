@@ -54,7 +54,9 @@ for f in "$TMPD"/myframe-testphotos/zz-proof-*.jpg; do adb push "$f" /sdcard/And
 adb shell am force-stop com.myframe.tv </dev/null; adb shell am start -n com.myframe.tv/.MainActivity </dev/null >/dev/null; sleep 20
 [ "$(q "select count(*) from media where fileName like 'zz-proof-%'")" = "7" ] || bad "test photos not imported"
 adb shell input keyevent KEYCODE_HOME </dev/null; sleep 2
-# Photos tile is second in the top row: focus is on the first tile after Home
+# Home remembers the last focused tile, so first move to the top-left tile (Art Mode), then one right to Photos.
+for i in 1 2; do adb shell input keyevent KEYCODE_DPAD_UP </dev/null; sleep 0.5; done
+for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_LEFT </dev/null; sleep 0.5; done
 adb shell input keyevent KEYCODE_DPAD_RIGHT </dev/null; sleep 1; adb shell input keyevent KEYCODE_DPAD_CENTER </dev/null; sleep 4
 adb shell input keyevent KEYCODE_DPAD_CENTER </dev/null; sleep 8   # Start slideshow
 for i in $(seq 1 9); do adb exec-out screencap -p > "$OUT/photo-$i.png"; adb shell input keyevent KEYCODE_DPAD_RIGHT </dev/null; sleep 3.5; done
