@@ -97,6 +97,16 @@ object AssistantRouter {
         return AssistantAnswer(target, opening(target))
     }
 
+    /**
+     * Polite or "what if" questions ("could you show the weather on my photos?") may be a wish rather than a place to
+     * go, so with the AI available they are classified by it instead of being matched here (F-2b9f2d6a).
+     */
+    fun needsClassification(question: String): Boolean {
+        val q = " " + clean(question).lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ") + " "
+        return listOf("could you", "can you", "would you", "will you", "is there a way", "how about", "what if", "is it possible")
+            .any { q.contains(" $it ") }
+    }
+
     fun opening(t: AssistantTarget): String = when (t) {
         AssistantTarget.PLAY_ART, AssistantTarget.PLAY_PHOTOS -> "Starting ${t.label}."
         AssistantTarget.NONE, AssistantTarget.IDEA -> ""

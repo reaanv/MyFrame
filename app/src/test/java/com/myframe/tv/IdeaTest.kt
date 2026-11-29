@@ -48,6 +48,14 @@ class IdeaTest {
         assertEquals(AssistantTarget.SETTINGS, AssistantRouter.local("can you make the pictures dimmer")?.target)
     }
 
+    /** F-2b9f2d6a: polite or capability questions are left to the AI to classify when it is available. */
+    @Test fun politeQuestionsAreClassifiedByTheAi() {
+        assertTrue(AssistantRouter.needsClassification("Could you show the weather on my photos?"))
+        assertTrue(AssistantRouter.needsClassification("what if the clock showed the date"))
+        assertFalse(AssistantRouter.needsClassification("show my photos"))
+        assertFalse(AssistantRouter.needsClassification("start the paintings"))
+    }
+
     /** F-e7907fda: an accepted idea keeps all its text through storage. */
     @Test fun longIdeasKeepTheirTextThroughStorage() {
         val long = "I wish " + "x".repeat(AssistantRouter.MAX_IDEA)
