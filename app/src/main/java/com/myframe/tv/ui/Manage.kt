@@ -277,6 +277,8 @@ fun SettingsScreen() {
     val storage by produceState<StorageInfo?>(null, storageTick) { value = graph.repo.storage() }
     var homeEnabled by remember { mutableStateOf(HomeRole.isEnabled(context)) }
     var note by remember { mutableStateOf<String?>(null) }
+    var helperKey by remember { mutableStateOf(graph.ask.hasKey) }
+    var keyDialog by remember { mutableStateOf(false) }
     val art = presets.firstOrNull { it.builtin == MediaRepository.BUILTIN_ART }
     val photos = presets.firstOrNull { it.builtin == MediaRepository.BUILTIN_PHOTOS }
     val mixed = presets.filter { it.builtin.isEmpty() && it.name != COLLECTION_PLAYER }
@@ -373,6 +375,13 @@ fun SettingsScreen() {
                     }
                 }
                 "Devices" -> {
+                    SettingRow("Ask MyFrame", "Open", { nav.go(Screen.Ask) }, subtitle = "Press the microphone button on the remote, or open this, and say what you want: \"show my photos\", \"start the paintings\", \"open YouTube\".")
+                    SettingRow("Internet helper key", if (helperKey) "Set" else "Not set", { keyDialog = true }, subtitle = "Questions MyFrame can't answer by itself go to NVIDIA's AI service. The key is kept on this TV box only.")
+                    if (helperKey) SettingRow("Remove the helper key", "Remove", { graph.ask.setKey(null); helperKey = false }, subtitle = "Everyday requests keep working without it.")
+                    if (keyDialog) TextInputDialog("Paste the NVIDIA key", "", maxLength = 200, onDismiss = { keyDialog = false }) { v ->
+                        graph.ask.setKey(v); helperKey = graph.ask.hasKey; keyDialog = false
+                        if (!helperKey) note = "That doesn't look like a key. Nothing was saved."
+                    }
                     SettingRow("Bluetooth", "Open TV settings", {
                         if (!Apps.openBluetoothSettings(context)) note = "This TV has no Bluetooth settings screen to open."
                     }, subtitle = "Opens the TV's own Settings. Choose \"Remotes & Accessories\" there to pair a Bluetooth speaker, headphones, keyboard or remote.")

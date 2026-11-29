@@ -133,7 +133,7 @@ for f in glob.glob(sys.argv[2] + "/codex-recheck*.txt"):
 sys.exit(0 if all(x in fixed for x in ids) else 1)
 PYEOF
 }
-for m in updater storage rendering migrations uinav-a uinav-b; do
+for m in updater storage rendering migrations uinav-a uinav-b assistant; do
   f="$DESK/handoff/codex-module-$m.txt"; e="$DESK/handoff/codex-module-$m.exit"
   if { [ -f "$e" ] && grep -q "exit=0" "$e" && grep -aq "APPROVE" "$f" && ! grep -aq "CHANGES_REQUESTED" "$f"; }; then
     say "codex $m: APPROVE"
@@ -153,6 +153,9 @@ say "ALL GATES PASSED for $VERSION"
 say "-- vercel login check"
 vercel whoami > /dev/null 2>&1 || fail "vercel is logged out. Run: ! vercel login   then repeat"
 
+say "-- helper key on the stick (never in the code, APK or site)"
+bash "$REPO/tools/set-ai-key.sh" 2>&1 | tee -a "$LOG" || say "WARNING: helper key not placed; everyday voice requests still work, AI answers need it"
+
 say "-- push"
 git push origin main 2>&1 | tee -a "$LOG"
 git tag -f "v$VERSION" && git push -f origin "v$VERSION" 2>&1 | tee -a "$LOG"
@@ -160,7 +163,7 @@ git tag -f "v$VERSION" && git push -f origin "v$VERSION" 2>&1 | tee -a "$LOG"
 say "-- release"
 NOTES="$DESK/handoff/release-notes.md"
 {
-  cat "$REPO/tools/release-notes-1.4.0.md"
+  cat "$REPO/tools/release-notes-$VERSION.md"
   echo; echo "SHA-256 of MyFrame.apk: \`$SHA\`"
   [ "${SKIP_DEVICE:-0}" = "1" ] && echo "On-device proof for this exact build was not run before release."
   [ -s "$DESK/handoff/ship-overrides.used" ] && { echo; echo "Review overrides accepted by the owner:"; sed 's/^/- /' "$DESK/handoff/ship-overrides.used"; }

@@ -1,0 +1,95 @@
+package com.myframe.tv.core
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+/** Everywhere "Ask MyFrame" can take you. The AI may only pick one of these ids; anything else is ignored. */
+enum class AssistantTarget(val id: String, val label: String, val about: String) {
+    HOME("home", "Home", "the main menu with all the tiles"),
+    ART("art", "Art Mode", "the gallery of all the paintings, to browse or pick one"),
+    PLAY_ART("play_art", "the painting slideshow", "start the paintings full screen straight away"),
+    PHOTOS("photos", "My Photos", "the owner's own photographs, to browse or pick one"),
+    PLAY_PHOTOS("play_photos", "the photo slideshow", "start the owner's photographs full screen straight away"),
+    MIXED("mixed", "Mixed", "slideshows of paintings and photographs together"),
+    ALBUMS("albums", "Albums", "collections of pictures the owner arranged"),
+    UPLOAD("upload", "Add photos from your phone", "a QR code and PIN for sending photos from a phone"),
+    SETTINGS("settings", "Settings", "frames, slideshow speed, dimming, startup, time format"),
+    APPS("apps", "All Apps", "every other app installed on the TV box"),
+    YOUTUBE("youtube", "YouTube", "watch videos"),
+    APPLE_MUSIC("apple_music", "Apple Music", "listen to music through Sala Sound"),
+    YT_MUSIC("yt_music", "YouTube Music", "listen to music on YouTube Music"),
+    NONE("none", "", "stay here and just answer the question"),
+    ;
+
+    companion object {
+        fun byId(id: String?): AssistantTarget? = id?.trim()?.lowercase()?.let { v -> entries.firstOrNull { it.id == v } }
+    }
+}
+
+data class AssistantAnswer(val target: AssistantTarget, val reply: String)
+
+/**
+ * Turns a spoken or typed question into a place to go. Common requests are matched here, instantly and offline;
+ * only the rest is sent to the AI, whose reply is accepted only if it names one of [AssistantTarget].
+ */
+object AssistantRouter {
+    const val MAX_QUESTION = 300
+    const val MAX_REPLY = 240
+
+    private val playWords = setOf("play", "start", "begin", "slideshow", "slide", "run", "put")
+
+    fun clean(question: String): String = question.replace(Regex("\\s+"), " ").trim().take(MAX_QUESTION)
+
+    /** A match for everyday requests, or null when the question needs the AI. */
+    fun local(question: String): AssistantAnswer? {
+        val q = " " + clean(question).lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ") + " "
+        if (q.isBlank()) return null
+        fun has(vararg words: String) = words.any { q.contains(" $it ") }
+        val play = playWords.any { q.contains(" $it ") }
+        val target = when {
+            has("youtube music", "yt music") -> AssistantTarget.YT_MUSIC
+            has("apple music", "sala sound", "sala") -> AssistantTarget.APPLE_MUSIC
+            has("youtube", "video", "videos") -> AssistantTarget.YOUTUBE
+            has("upload", "send", "qr", "pin") || (has("phone") && has("photo", "photos", "picture", "pictures")) -> AssistantTarget.UPLOAD
+            has("settings", "setting", "options") -> AssistantTarget.SETTINGS
+            has("album", "albums", "collection", "collections") -> AssistantTarget.ALBUMS
+            has("mixed", "mix", "both") -> AssistantTarget.MIXED
+            has("apps", "app", "applications") -> AssistantTarget.APPS
+            has("photo", "photos", "pictures", "picture", "family") -> if (play) AssistantTarget.PLAY_PHOTOS else AssistantTarget.PHOTOS
+            has("art", "painting", "paintings", "gallery", "artwork", "artworks") -> if (play) AssistantTarget.PLAY_ART else AssistantTarget.ART
+            has("home", "main menu", "menu", "start screen") -> AssistantTarget.HOME
+            else -> null
+        } ?: return null
+        return AssistantAnswer(target, opening(target))
+    }
+
+    fun opening(t: AssistantTarget): String = when (t) {
+        AssistantTarget.PLAY_ART, AssistantTarget.PLAY_PHOTOS -> "Starting ${t.label}."
+        AssistantTarget.NONE -> ""
+        else -> "Opening ${t.label}."
+    }
+
+    /** Instructions for the AI: the places it may choose from, and the exact reply format. */
+    fun systemPrompt(): String = buildString {
+        append("You are the helper inside MyFrame, a TV app that shows paintings and family photos. The person asking may be elderly; ")
+        append("be warm, simple and brief. Decide where they want to go. Reply with ONLY one JSON object, no other text: ")
+        append("{\"target\":\"<id>\",\"reply\":\"<one short friendly sentence>\"}. Valid ids:\n")
+        AssistantTarget.entries.forEach { append("- ").append(it.id).append(": ").append(it.about).append('\n') }
+        append("If they ask a general question that is not about these places, use \"none\" and answer it in one or two short sentences. ")
+        append("Never invent other ids. Never ask for personal details.")
+    }
+
+    /** Reads the AI's reply. Returns null for anything that is not a valid answer, so the caller can fall back. */
+    fun parse(text: String): AssistantAnswer? {
+        val start = text.indexOf('{')
+        val end = text.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        val obj = runCatching { Json.parseToJsonElement(text.substring(start, end + 1)) as? JsonObject }.getOrNull() ?: return null
+        val target = AssistantTarget.byId(obj["target"]?.jsonPrimitive?.contentOrNull) ?: return null
+        val reply = obj["reply"]?.jsonPrimitive?.contentOrNull?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_REPLY).orEmpty()
+        if (target == AssistantTarget.NONE && reply.isEmpty()) return null
+        return AssistantAnswer(target, reply.ifEmpty { opening(target) })
+    }
+}

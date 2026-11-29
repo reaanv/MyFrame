@@ -24,7 +24,8 @@ adb devices | grep -q "$IP.*device" || bad "stick not reachable at $IP (are you 
 
 say "-- install -r"
 adb install -r "$APK" 2>&1 | tail -1 | grep -q Success || bad "install -r failed (a signature mismatch means STOP; never uninstall)"
-adb shell dumpsys package com.myframe.tv </dev/null | grep -q "versionName=1.4.0" || bad "installed version is not 1.4.0"
+WANT="$(grep -oP 'versionName = "\K[^"]+' "$REPO/app/build.gradle.kts")"
+adb shell dumpsys package com.myframe.tv </dev/null | grep -q "versionName=$WANT" || bad "installed version is not $WANT"
 adb shell mkdir -p /sdcard/Android/data/com.myframe.tv/files/inbox </dev/null
 adb push "$REPO/site/public/art-manifest.json" /sdcard/Android/data/com.myframe.tv/files/inbox/art-manifest.json >/dev/null
 adb logcat -c </dev/null; adb shell am force-stop com.myframe.tv </dev/null; adb shell am start -n com.myframe.tv/.MainActivity </dev/null >/dev/null

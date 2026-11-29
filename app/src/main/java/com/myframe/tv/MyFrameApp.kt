@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 /** Something another device asked the TV to do (sent from the phone dashboard). */
 sealed interface RemoteCommand {
     data class Show(val presetId: Long) : RemoteCommand
+
+    /** The remote's microphone or search button: open "Ask MyFrame". */
+    data object Ask : RemoteCommand
 }
 
 /**
@@ -33,6 +36,7 @@ class Graph(val app: Application) {
     val importer: MediaImporter by lazy { MediaImporter(app, repo, settings) }
     val commands = MutableSharedFlow<RemoteCommand>(extraBufferCapacity = 8)
     val upload: UploadController by lazy { UploadController(this) }
+    val ask: com.myframe.tv.data.AskClient by lazy { com.myframe.tv.data.AskClient(app) }
     val artUpdater: com.myframe.tv.data.ArtUpdater by lazy { com.myframe.tv.data.ArtUpdater(app, repo, importer) { settings.value.artUpdates } }
 }
 

@@ -28,6 +28,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.myframe.tv.core.StartupMode
 import com.myframe.tv.data.MediaRepository
 import com.myframe.tv.ui.AppsScreen
+import com.myframe.tv.ui.AskScreen
 import com.myframe.tv.ui.ArtScreen
 import com.myframe.tv.ui.CollectionScreen
 import com.myframe.tv.ui.CollectionsScreen
@@ -54,6 +55,7 @@ sealed interface Screen {
     data object Apps : Screen
     data object Settings : Screen
     data object Upload : Screen
+    data object Ask : Screen
     data class Viewer(val presetId: Long, val startId: Long = 0, val nonce: Long = 0) : Screen
 }
 
@@ -85,6 +87,23 @@ class MainActivity : ComponentActivity() {
         // Setup extras come from an adb launch. Apply them once, on a genuine start, never when the system recreates the activity.
         if (savedInstanceState == null) applySetupExtras(intent)
         setContent { App() }
+    }
+
+    /**
+     * The remote's microphone and search buttons open "Ask MyFrame" from any screen. Handled here, before Compose, so
+     * the slideshow's own key handling cannot swallow them. Some remotes send these keys only to the system.
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode in ASK_KEYS) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) graph.commands.tryEmit(RemoteCommand.Ask)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onSearchRequested(): Boolean {
+        graph.commands.tryEmit(RemoteCommand.Ask)
+        return true
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -119,6 +138,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_HOME = "myframe.home"
         const val EXTRA_BOOT = "myframe.boot"
+        private val ASK_KEYS = setOf(android.view.KeyEvent.KEYCODE_SEARCH, android.view.KeyEvent.KEYCODE_VOICE_ASSIST, android.view.KeyEvent.KEYCODE_ASSIST)
     }
 }
 
@@ -131,6 +151,8 @@ private fun App() {
 
     LaunchedEffect(Unit) {
         graph.repo.ensureSeeded()
+        // A helper key copied with adb is taken into private storage before the inbox is scanned for photos.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { graph.ask.adoptKeyFromInbox() } }
         runCatching { graph.importer.importInbox() }
         val s = graph.settings.value
         val presets = graph.repo.presets
@@ -148,6 +170,7 @@ private fun App() {
         graph.commands.collect { command ->
             when (command) {
                 is RemoteCommand.Show -> nav.show(Screen.Viewer(command.presetId, nonce = System.nanoTime()))
+                RemoteCommand.Ask -> if (nav.stack.last() != Screen.Ask) nav.go(Screen.Ask)
             }
         }
     }
@@ -181,6 +204,7 @@ private fun ScreenContent(screen: Screen, nav: Nav) {
         Screen.Apps -> AppsScreen()
         Screen.Settings -> SettingsScreen()
         Screen.Upload -> UploadScreen()
+        Screen.Ask -> AskScreen()
         is Screen.Viewer -> ViewerScreen(
             presetId = screen.presetId, startMediaId = screen.startId,
             onExit = { nav.back() }, onEdit = { nav.go(Screen.Editor(it)) }, onAddPhotos = { nav.go(Screen.Upload) },

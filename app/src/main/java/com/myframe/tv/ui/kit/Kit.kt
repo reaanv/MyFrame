@@ -364,11 +364,12 @@ fun TextInputDialog(
     initial: String,
     suggestions: List<String> = emptyList(),
     onDismiss: () -> Unit,
+    maxLength: Int = 40,
     onConfirm: (String) -> Unit,
 ) {
     val p = LocalPalette.current
     var text by remember { mutableStateOf(initial) }
-    val submit = { text.trim().take(40).takeIf { it.isNotEmpty() }?.let(onConfirm) ?: Unit }
+    val submit = { text.trim().take(maxLength).takeIf { it.isNotEmpty() }?.let(onConfirm) ?: Unit }
     val saveFocus = rememberInitialFocus()
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -378,7 +379,7 @@ fun TextInputDialog(
             Txt(title, Type.heading)
             var fieldFocused by remember { mutableStateOf(false) }
             BasicTextField(
-                value = text, onValueChange = { text = it.take(40) }, singleLine = true,
+                value = text, onValueChange = { text = it.take(maxLength) }, singleLine = true,
                 textStyle = Type.body.copy(color = p.text), cursorBrush = SolidColor(p.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
