@@ -112,7 +112,8 @@ fun HomeScreen() {
     val hasYtMusicApp = remember(appsCheck) { Apps.youTubeMusicAppInstalled(context) }
     val getIt = "Not installed. Press OK to get it from the Play Store."
     // Keyed on the pictures themselves, not their count: a same-size update (one retired, one added) must not leave a removed painting on Home.
-    val featured = remember(art.map { it.id }) { com.myframe.tv.core.CoverPolicy.rotation(art, { it.width }, { it.height }).randomOrNull() }
+    val playing = remember(art.map { it.id }) { com.myframe.tv.core.CoverPolicy.rotation(art, { it.width }, { it.height }) }
+    val featured = remember(playing) { playing.randomOrNull() }
     val time by produceState("") {
         while (true) {
             value = SimpleDateFormat(if (graph.settings.value.clock24h) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date())
@@ -121,8 +122,8 @@ fun HomeScreen() {
     }
 
     val tiles = listOf(
-        Tile("art", "Art Mode", "${art.size} paintings, full screen.", Glyph.FRAME) { nav.go(Screen.Art) },
-        Tile("photos", "My Photos", if (photos.isEmpty()) "Your own pictures. Add some from your phone to begin." else "${photos.size} photographs from your own life.", Glyph.PHOTO, "Photos") { nav.go(Screen.Photos) },
+        Tile("art", "Art Mode", "${playing.size} paintings, full screen.", Glyph.FRAME) { nav.go(Screen.Art) },
+        Tile("photos", "My Photos", if (photos.isEmpty()) "Your own pictures. Add some from your phone to begin." else "${photos.size} ${if (photos.size == 1) "photograph" else "photographs"} from your own life.", Glyph.PHOTO, "Photos") { nav.go(Screen.Photos) },
         Tile("mixed", "Mixed Carousel", "Paintings and photographs together, in saved presets.", Glyph.MIX, "Mixed") { nav.go(Screen.Mixed) },
         Tile("collections", "Collections", "Albums and playlists you arrange yourself.", Glyph.STACK, "Albums") { nav.go(Screen.Collections) },
         Tile("youtube", "YouTube", if (hasYouTube) "Opens the YouTube app installed on this TV." else getIt, Glyph.PLAY) {
@@ -160,18 +161,19 @@ fun HomeScreen() {
             val bmp = rememberLarge(media)
             if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0.62f), p.bg.copy(alpha = 0.5f), p.bg.copy(alpha = 0.96f)))))
+        // Darker behind the clock and the title so both stay readable over a bright painting.
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0.78f), 0.28f to p.bg.copy(alpha = 0.4f), 0.55f to p.bg.copy(alpha = 0.76f), 1f to p.bg.copy(alpha = 0.96f))))
         Column(Modifier.fillMaxSize().padding(horizontal = EdgeH, vertical = EdgeV)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GlyphIcon(Glyph.FRAME, p.accent, Modifier.size(22.dp))
                 Txt("MyFrame", Type.heading, Modifier.padding(start = 10.dp).weight(1f))
                 // Only shown while new paintings cannot be downloaded; OK explains why and offers the fix.
                 ArtUpdateBanner(Modifier.padding(end = 18.dp))
-                Txt(time, Type.heading, color = p.muted)
+                Txt(time, Type.heading, color = p.text)
             }
             Spacer(Modifier.weight(1f))
             Txt(current.title, Type.display)
-            Txt(notice ?: current.blurb, Type.body, Modifier.padding(top = 4.dp, bottom = 22.dp), color = if (notice != null) p.accent else p.muted, maxLines = 2)
+            Txt(notice ?: current.blurb, Type.body, Modifier.padding(top = 4.dp, bottom = 22.dp), color = if (notice != null) p.accent else p.text, maxLines = 2)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
               listOf(tiles.take(4), tiles.drop(4)).forEach { row ->
                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -284,7 +286,7 @@ fun PhotosScreen() {
         subtitle = when {
             photos.isEmpty() -> "No photographs yet."
             selecting -> "${selected.size} selected. Press OK on a photo to add or remove it; only selected photos will be shown."
-            else -> "Showing ${sourceLabel(source, albums)} · ${shown.size} of ${photos.size} photographs."
+            else -> "Showing ${sourceLabel(source, albums)} · ${shown.size} of ${photos.size} ${if (photos.size == 1) "photograph" else "photographs"}."
         },
         actions = {
             if (preset != null && config != null) {

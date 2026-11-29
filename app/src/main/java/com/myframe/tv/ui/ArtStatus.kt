@@ -88,7 +88,7 @@ fun ArtProblemDialog(onDismiss: () -> Unit) {
             when {
                 status.running -> {
                     Txt("Checking…", Type.heading)
-                    Txt("Looking for new paintings at the museums. This can take a minute.", Type.body, Modifier.padding(top = 8.dp, bottom = 20.dp), color = p.muted)
+                    Txt("Looking for new paintings. This can take a minute.", Type.body, Modifier.padding(top = 8.dp, bottom = 20.dp), color = p.muted)
                 }
                 problem != null -> {
                     Txt(problem.title, Type.heading)
@@ -166,7 +166,7 @@ fun ArtUpdateSettings() {
         if (status.running) "Looking…" else if (problem != null) "Open" else "Start",
         { if (!status.running) open = true },
         Modifier.fillMaxWidth(),
-        subtitle = if (problem != null) problem.howToFix else "Checks all three museums straight away. This can take a minute.",
+        subtitle = if (problem != null) problem.howToFix else "Checks the art list straight away. This can take a minute.",
     )
     if (open) {
         // Without a problem the dialog itself starts the run, so the user sees progress and the result in one place.

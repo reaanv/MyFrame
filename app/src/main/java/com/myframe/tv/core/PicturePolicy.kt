@@ -12,17 +12,21 @@ data class NormRect(val left: Float, val top: Float, val right: Float, val botto
 /**
  * How one picture is placed on the 16:9 screen when no decorative frame is on.
  *  - Paintings always cover the screen and crop the overflow (see [CoverPolicy] for which ones play at all).
- *  - Photos: landscape-ish (aspect at least [PHOTO_COVER_MIN_ASPECT]) cover too, keeping every detected face inside;
- *    portraits and near-squares show whole, centred over a blurred copy of themselves.
+ *  - Photos cover the screen too, portraits included, starting a little above centre and moving only as far as
+ *    needed to keep every detected face inside. A photo is shown whole over a blurred copy of itself only when its
+ *    faces cannot fit the window, or when it is so tall (see [PHOTO_FILL_MIN_ASPECT]) that little of it would remain.
  */
 object PicturePolicy {
-    /** At or above this aspect (about 30% crop to cover 16:9) a photo is cropped to fill the screen. */
-    const val PHOTO_COVER_MIN_ASPECT = 1.25f
+    /** Narrower than this (phone screenshots, tall panoramas) a photo would keep under 28% of itself, so it stays whole. */
+    const val PHOTO_FILL_MIN_ASPECT = 0.5f
 
     /** Vertical anchor when no faces are known: a little above centre keeps skies, heads and horizons. */
     const val UPPER_CENTRE = 0.35f
 
-    /** Margin around the faces' union that must stay inside the crop window, as a share of the picture's size. */
+    /** A computed centre: the next number after the "automatic" value 0.5, too close to move the crop by a visible amount. */
+    const val TRUE_CENTRE = 0.50000006f
+
+    /** Breathing room kept around the faces when it fits the window, as a share of the picture's size. */
     const val FACE_MARGIN = 0.06f
 
     data class Placement(val scale: ScaleMode, val alignX: Float, val alignY: Float, val blurBackdrop: Boolean) {
@@ -43,28 +47,43 @@ object PicturePolicy {
     fun photo(width: Int, height: Int, faces: List<NormRect>?): Placement {
         if (width <= 0 || height <= 0) return whole()
         val aspect = width.toFloat() / height
-        if (aspect < PHOTO_COVER_MIN_ASPECT) return whole()
+        if (aspect < PHOTO_FILL_MIN_ASPECT) return whole()
         // Fraction of the picture visible once it covers 16:9, per axis.
         val screen = CoverPolicy.SCREEN_ASPECT
         val visW = if (aspect > screen) screen / aspect else 1f
         val visH = if (aspect > screen) 1f else aspect / screen
         if (faces.isNullOrEmpty()) return Placement(ScaleMode.FILL, 0.5f, if (visH < 1f) UPPER_CENTRE else 0.5f, false)
 
-        val left = faces.minOf { it.left } - FACE_MARGIN
-        val right = faces.maxOf { it.right } + FACE_MARGIN
-        val top = faces.minOf { it.top } - FACE_MARGIN
-        val bottom = faces.maxOf { it.bottom } + FACE_MARGIN
-        // Faces touching the very edge of the picture are fine: the margin is clamped to the picture.
-        val u = NormRect(max(0f, left), max(0f, top), min(1f, right), min(1f, bottom))
-        if (u.width > visW + 1e-4f || u.height > visH + 1e-4f) return whole()
-        return Placement(ScaleMode.FILL, anchor(u.left, u.right, visW), anchor(u.top, u.bottom, visH), false)
+        val left = faces.minOf { it.left }
+        val right = faces.maxOf { it.right }
+        val top = faces.minOf { it.top }
+        val bottom = faces.maxOf { it.bottom }
+        if (right - left > visW + 1e-4f || bottom - top > visH + 1e-4f) return whole()
+        // Sideways the window centres on the faces; vertically it stays high unless a face asks it to move.
+        return Placement(
+            ScaleMode.FILL,
+            anchor(left, right, visW, (left + right) / 2f - visW / 2f),
+            anchor(top, bottom, visH, UPPER_CENTRE * (1f - visH)),
+            false,
+        )
     }
 
-    /** Alignment (0..1) of a visible window of size [vis] that is as centred on [lo]..[hi] as the picture allows. */
-    private fun anchor(lo: Float, hi: Float, vis: Float): Float {
+    /**
+     * Alignment (0..1) of a visible window of size [vis] that starts as near [preferred] as it can while containing
+     * [lo]..[hi], with [FACE_MARGIN] around it when that fits too.
+     */
+    private fun anchor(lo: Float, hi: Float, vis: Float, preferred: Float): Float {
         val slack = 1f - vis
         if (slack <= 1e-4f) return 0.5f
-        val start = ((lo + hi) / 2f - vis / 2f).coerceIn(0f, slack)
-        return (start / slack).coerceIn(0f, 1f)
+        // Faces touching the very edge of the picture are fine: the margin is clamped to the picture.
+        val paddedLo = max(0f, lo - FACE_MARGIN)
+        val paddedHi = min(1f, hi + FACE_MARGIN)
+        val padded = paddedHi - paddedLo <= vis + 1e-4f
+        val a = if (padded) paddedLo else lo
+        val b = if (padded) paddedHi else hi
+        val start = preferred.coerceIn(min(b - vis, a), a).coerceIn(0f, slack)
+        val align = (start / slack).coerceIn(0f, 1f)
+        // Exactly 0.5 means "automatic" to the layout (see CoverPolicy.alignY), which would replace a computed centre (F-159c2b74).
+        return if (align == 0.5f) TRUE_CENTRE else align
     }
 }

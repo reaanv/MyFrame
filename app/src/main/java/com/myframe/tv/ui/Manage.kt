@@ -33,7 +33,6 @@ import com.myframe.tv.core.FrameStyle
 import com.myframe.tv.core.PlayOrder
 import com.myframe.tv.core.PlaybackConfig
 import com.myframe.tv.core.RepeatMode
-import com.myframe.tv.core.ScaleMode
 import com.myframe.tv.core.Source
 import com.myframe.tv.core.SourceType
 import com.myframe.tv.core.StartupMode
@@ -181,8 +180,7 @@ fun EditorScreen(presetId: Long) {
                 ChoiceRow("Transition", Transition.entries.map { it to it.label }, config.transition, { v -> edit { it.copy(transition = v) } }, Modifier.remembered(memory, "transition"))
                 ChoiceRow("Transition speed", SPEEDS, SPEEDS.minBy { abs(it.first - config.transitionMs) }.first, { v -> edit { it.copy(transitionMs = v) } }, Modifier.remembered(memory, "speed"))
                 ChoiceRow("Movement", listOf(false to "None", true to "Slow drift"), config.kenBurns, { v -> edit { it.copy(kenBurns = v) } }, Modifier.remembered(memory, "motion"), "Slow drift gently zooms each picture. None keeps everything perfectly still.")
-                ChoiceRow("Picture fit", ScaleMode.entries.map { it to it.label }, config.scaleMode, { v -> edit { it.copy(scaleMode = v) } }, Modifier.remembered(memory, "fit"), "Fit shows the whole picture. Fill crops to the opening. Pictures are never stretched.")
-                ToggleRow("Blurred backdrop", config.blurBackground, { v -> edit { it.copy(blurBackground = v) } }, Modifier.remembered(memory, "blur"), "Without a mount, fills the space around portrait pictures with a soft blur of the picture.")
+                ToggleRow("Blurred backdrop", config.blurBackground, { v -> edit { it.copy(blurBackground = v) } }, Modifier.remembered(memory, "blur"), "Without a mount, fills any space around a picture shown whole with a soft blur of the picture.")
 
                 Section("Frame")
                 ChoiceRow("Style", FrameStyle.entries.map { it to it.label }, config.frame.style, { v -> frame { FrameConfig.of(v) } }, Modifier.remembered(memory, "style"), "Choosing a style resets the sizes and colours below to that style.")
@@ -213,7 +211,7 @@ fun EditorScreen(presetId: Long) {
                 sample?.let { FramedPicture(it, config) }
                 FrameMoulding(config.frame)
             }
-            Txt("${config.frame.style.label} · ${config.scaleMode.label}", Type.label, Modifier.padding(top = 10.dp))
+            Txt("${config.frame.style.label} · " + if (config.frame.frameThickness > 0.001f || config.frame.mountThickness > 0.001f) "Framed" else "Fills the screen", Type.label, Modifier.padding(top = 10.dp))
             Txt("${formatDuration(config.durationSec)} per picture · ${config.transition.label}", Type.caption, color = p.muted)
             PillButton("Play", { nav.go(Screen.Viewer(presetId)) }, Modifier.padding(top = 14.dp).remembered(memory, "play"), primary = true, icon = Glyph.PLAY)
         }
@@ -308,6 +306,7 @@ fun SettingsScreen() {
                     ChoiceRow("Clock format", listOf(true to "24-hour", false to "12-hour"), settings.clock24h, { v -> graph.settings.update { it.copy(clock24h = v) } })
                 }
                 "Slideshow" -> {
+                    ToggleRow("Hide titles and controls bar", settings.hideCaptions, { v -> graph.settings.update { it.copy(hideCaptions = v) } }, subtitle = "Removes the title box from paintings and photos. Press Up on the picture to show it again.")
                     ToggleRow("Show painting titles", settings.showArtTitles, { v -> graph.settings.update { it.copy(showArtTitles = v) } }, subtitle = "Shows the name of each painting in the bottom-left corner. Off keeps the picture clean.")
                     listOf(art to "Art Mode", photos to "My Photos").forEach { (preset, name) ->
                         if (preset != null) {
@@ -322,15 +321,15 @@ fun SettingsScreen() {
                     }
                 }
                 "Media" -> {
-                    ToggleRow("New paintings over Wi-Fi", settings.artUpdates, { v -> graph.settings.update { it.copy(artUpdates = v) } }, subtitle = "Once a day MyFrame adds up to ${com.myframe.tv.data.ArtUpdater.MAX_PER_RUN} public-domain paintings from The Met, the Art Institute of Chicago and the Cleveland Museum of Art, keeping up to ${com.myframe.tv.data.ArtUpdater.MAX_DOWNLOADED}. Classic painters only, no abstract art.")
+                    ToggleRow("New paintings over Wi-Fi", settings.artUpdates, { v -> graph.settings.update { it.copy(artUpdates = v) } }, subtitle = "Once a day MyFrame checks its art list and adds up to ${com.myframe.tv.data.ArtUpdater.MAX_PER_RUN} new public-domain paintings, keeping up to ${com.myframe.tv.data.ArtUpdater.MAX_DOWNLOADED}.")
                     if (settings.artUpdates) ArtUpdateSettings()
                     storage?.let { s ->
-                        Txt("${s.photos} photographs using ${mb(s.photoBytes)} · ${s.art} artworks · ${mb(s.freeBytes)} free of ${mb(s.totalBytes)}", Type.body, Modifier.padding(bottom = 6.dp), color = p.muted)
+                        Txt("${s.photos} ${if (s.photos == 1) "photograph" else "photographs"} using ${mb(s.photoBytes)} · ${s.art} artworks · ${mb(s.freeBytes)} free of ${mb(s.totalBytes)}", Type.body, Modifier.padding(bottom = 6.dp), color = p.muted)
                     }
                     SettingRow("Manage artwork", "Open", { nav.go(Screen.Art) }, subtitle = "Hide works you do not want shown, and mark favourites.")
                     SettingRow("Manage photos", "Open", { nav.go(Screen.Photos) }, subtitle = "Select, favourite or delete photographs.")
                     SettingRow("Manage collections", "Open", { nav.go(Screen.Collections) })
-                    ToggleRow("Optimise large photos on import", settings.optimizeImports, { v -> graph.settings.update { it.copy(optimizeImports = v) } }, subtitle = "Keeps new photos within 1920 pixels to save space on an 8 GB stick. Existing photos and originals on your phone stay as they are.")
+                    ToggleRow("Optimise large photos on import", settings.optimizeImports, { v -> graph.settings.update { it.copy(optimizeImports = v) } }, subtitle = "Keeps new photos within 1920 pixels to save space on the TV box. Existing photos and originals on your phone stay as they are.")
                     Txt("MyFrame leaves 1 GB free for Android, music apps and updates. Picture caches use at most 32 MB; art is decoded within a Full HD budget.", Type.caption, color = p.muted)
                     SettingRow("Clear thumbnail cache", storage?.let { mb(it.cacheBytes) } ?: "", { graph.images.clearThumbnails(); storageTick++ }, subtitle = "Thumbnails are rebuilt when needed.")
                     SettingRow("Import from the inbox folder", "Scan", {
@@ -390,7 +389,7 @@ fun SettingsScreen() {
                         "Screen" to "${dm.widthPixels} x ${dm.heightPixels} at ${dm.densityDpi} dpi",
                         "Memory" to "${mb(memInfo.totalMem)} total, ${mb(memInfo.availMem)} available, app limit ${mb(Runtime.getRuntime().maxMemory())}",
                         "Library" to (storage?.let { "${it.art} artworks, ${it.photos} photographs, ${mb(it.cacheBytes)} of thumbnails" } ?: "…"),
-                        "Artwork" to "Bundled works are public domain (CC0), from The Metropolitan Museum of Art Open Access. Each work's credit appears in its caption.",
+                        "Artwork" to "Public-domain works: the bundled ones from The Metropolitan Museum of Art Open Access (CC0), downloaded ones from open collections such as Wikimedia Commons. Each work's credit appears in its caption.",
                         "Typeface" to "Cormorant Garamond, SIL Open Font License 1.1",
                     ).forEach { (k, v) ->
                         Row(Modifier.padding(vertical = 5.dp)) {

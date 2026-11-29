@@ -24,12 +24,59 @@ class PicturePolicyTest {
         }
     }
 
-    @Test fun squaresAndPortraitsShowWholeOverBlur() {
-        for ((w, h) in listOf(1 to 1, 3 to 4, 9 to 16)) {
-            assertWhole(PicturePolicy.photo(w * 100, h * 100, null))
-            // Detecting a face never turns a portrait into a cropped slide.
-            assertWhole(PicturePolicy.photo(w * 100, h * 100, listOf(NormRect(0.3f, 0.1f, 0.7f, 0.4f))))
+    @Test fun squaresAndPortraitsFillTheScreenFromALittleAboveCentre() {
+        for ((w, h) in listOf(1 to 1, 4 to 5, 3 to 4, 2 to 3, 9 to 16)) {
+            val placement = PicturePolicy.photo(w * 100, h * 100, null)
+            assertEquals("$w:$h", ScaleMode.FILL, placement.scale)
+            assertFalse("$w:$h", placement.blurBackdrop)
+            assertEquals("$w:$h", PicturePolicy.UPPER_CENTRE, placement.alignY, 1e-4f)
         }
+    }
+
+    /** Phone screenshots and tall panoramas would keep barely a quarter of themselves, so they stay whole. */
+    @Test fun veryTallPicturesStayWhole() {
+        assertWhole(PicturePolicy.photo(1080, 2340, null))
+        assertWhole(PicturePolicy.photo(1000, 3000, listOf(NormRect(0.3f, 0.1f, 0.7f, 0.2f))))
+    }
+
+    /** A face that is already inside the default window must not drag the window up and cut what is below it. */
+    @Test fun portraitKeepsTheDefaultWindowWhenTheFaceIsAlreadyInside() {
+        val placement = PicturePolicy.photo(1440, 1920, listOf(NormRect(0.5f, 0.27f, 0.85f, 0.42f)))
+        assertEquals(ScaleMode.FILL, placement.scale)
+        assertEquals(PicturePolicy.UPPER_CENTRE, placement.alignY, 1e-4f)
+    }
+
+    @Test fun portraitMovesOnlyAsFarAsTheFaceNeeds() {
+        // Visible share is 0.421875; a face near the top pulls the window up to it, one near the bottom pushes it down.
+        assertFacesInsideCrop(1440, 1920, listOf(NormRect(0.3f, 0.08f, 0.6f, 0.25f)))
+        assertFacesInsideCrop(1440, 1920, listOf(NormRect(0.3f, 0.72f, 0.6f, 0.9f)))
+        assertTrue(PicturePolicy.photo(1440, 1920, listOf(NormRect(0.3f, 0.08f, 0.6f, 0.25f))).alignY < PicturePolicy.UPPER_CENTRE)
+        assertTrue(PicturePolicy.photo(1440, 1920, listOf(NormRect(0.3f, 0.72f, 0.6f, 0.9f))).alignY > PicturePolicy.UPPER_CENTRE)
+    }
+
+    /** The margin around faces is a nicety: a face that fits without it still fills the screen. */
+    @Test fun aFaceThatFitsOnlyWithoutItsMarginStillFills() {
+        val face = NormRect(0.3f, 0.2f, 0.8f, 0.58f)
+        val placement = PicturePolicy.photo(1440, 1920, listOf(face))
+        assertEquals(ScaleMode.FILL, placement.scale)
+        val top = placement.alignY * (1f - 0.421875f)
+        assertTrue(top <= face.top + 1e-4f)
+        assertTrue(top + 0.421875f >= face.bottom - 1e-4f)
+    }
+
+    /** A face-safe window that lands on the exact centre must survive the layout's portrait bias (F-159c2b74). */
+    @Test fun aComputedCentreIsNotReplacedByThePortraitBias() {
+        assertFacesInsideCrop(1440, 1920, listOf(NormRect(0.3f, 0.5f, 0.6f, 0.6509375f)))
+        // A face exactly as tall as the window leaves no room to nudge it.
+        val exact = NormRect(0.3f, 0.2890625f, 0.6f, 0.7109375f)
+        val placement = PicturePolicy.photo(1440, 1920, listOf(exact))
+        val layout = FrameGeometry.compute(1920f, 1080f, 1440, 1920, FrameConfig.of(FrameStyle.BORDERLESS), placement.scale, placement.alignX, placement.alignY)
+        assertTrue(layout.image.top + exact.top * layout.image.height >= layout.opening.top - 0.01f)
+        assertTrue(layout.image.top + exact.bottom * layout.image.height <= layout.opening.bottom + 0.01f)
+    }
+
+    @Test fun portraitWithFacesAtBothEndsStaysWhole() {
+        assertWhole(PicturePolicy.photo(1440, 1920, listOf(NormRect(0.3f, 0.05f, 0.5f, 0.2f), NormRect(0.3f, 0.7f, 0.5f, 0.9f))))
     }
 
     @Test fun invalidDimensionsShowWhole() {

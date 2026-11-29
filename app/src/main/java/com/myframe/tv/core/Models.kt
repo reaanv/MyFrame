@@ -127,6 +127,8 @@ data class AppSettings(
     val artUpdates: Boolean = true,
     /** Show painting captions during playback, even with the controls closed. */
     val showArtTitles: Boolean = false,
+    /** Hides the title box and the controls bar for both paintings and photos, until switched back on. */
+    val hideCaptions: Boolean = false,
 )
 
 /** Slide durations offered in the UI, in seconds. */

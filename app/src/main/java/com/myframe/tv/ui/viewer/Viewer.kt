@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -228,6 +229,7 @@ private val CROP_NAMES = listOf("Auto", "Centre", "Top", "Bottom", "Left", "Righ
  * Full-screen playback. With the menu closed nothing but the picture is on screen:
  * left/right change picture, up toggles the caption, OK or down opens the controls, Back leaves.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit: (Long) -> Unit, onAddPhotos: () -> Unit) {
     val context = LocalContext.current
@@ -398,6 +400,10 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                     e.key == Key.DirectionRight || e.key == Key.MediaNext -> { step(true); return true }
                     e.key == Key.DirectionLeft || e.key == Key.MediaPrevious -> { step(false); return true }
                     e.key == Key.DirectionUp -> {
+                        if (settings.hideCaptions) {
+                            graph.settings.update { it.copy(hideCaptions = false) }
+                            return true
+                        }
                         if (front?.media?.kind == MediaKind.ART) {
                             graph.settings.update { it.copy(showArtTitles = !it.showArtTitles) }
                         } else {
@@ -457,8 +463,8 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
             val inset = (config.frame.frameThickness * 540).dp + 20.dp
             if (f != null) {
                 val photo = f.media.kind == MediaKind.PHOTO
-                val showCaption = menu || if (photo) (config.showDate || config.showFilename || config.showMetadata) else settings.showArtTitles
-                AnimatedVisibility(showCaption, Modifier.align(Alignment.BottomStart).padding(start = inset, top = inset, end = inset, bottom = if (menu) 96.dp else inset), enter = fadeIn(), exit = fadeOut()) {
+                val showCaption = !settings.hideCaptions && (menu || if (photo) (config.showDate || config.showFilename || config.showMetadata) else settings.showArtTitles)
+                AnimatedVisibility(showCaption, Modifier.align(Alignment.BottomStart).padding(start = inset, top = inset, end = inset, bottom = if (menu) 150.dp else inset), enter = fadeIn(), exit = fadeOut()) {
                     Caption(f.media, config, menu)
                 }
             }
@@ -475,11 +481,13 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                 }
             }
 
+            // Showing the title again is possible from the picture itself: Up on a painting or on a photo toggles it.
             AnimatedVisibility(menu && !asleep && f != null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
                 val m = f?.media
-                Row(
+                // The buttons wrap: a 720p TV is only about 960 dp wide, too narrow for all of them on one line.
+                FlowRow(
                     Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(start = 40.dp, end = 40.dp, top = 70.dp, bottom = 26.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (m != null) {
                         PillButton("Previous", { step(false) }, icon = Glyph.PREV)
@@ -493,6 +501,8 @@ fun ViewerScreen(presetId: Long, startMediaId: Long, onExit: () -> Unit, onEdit:
                             PillButton("Crop: " + CROP_NAMES[i], { CROP_STEPS[(i + 1) % CROP_STEPS.size].let { (x, y) -> patch(m.copy(alignX = x, alignY = y)) } })
                         }
                         PillButton(if (whole) "Fill screen" else "Show whole piece", { whole = !whole }, selected = whole)
+                        // Hides the title box and this bar together; OK or Down brings the controls back.
+                        PillButton("Hide title", { graph.settings.update { it.copy(hideCaptions = true) }; menu = false }, icon = Glyph.FRAME)
                         preset?.let { p -> PillButton("Options", { onEdit(p.id) }, icon = Glyph.GEAR) }
                     }
                 }
