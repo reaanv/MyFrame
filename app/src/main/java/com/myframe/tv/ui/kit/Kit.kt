@@ -50,6 +50,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -516,7 +517,7 @@ fun QrCode(text: String, modifier: Modifier = Modifier) {
 
 // ---------- Icons: drawn, so there is no icon font or image to ship ----------
 
-enum class Glyph { FRAME, PHOTO, MIX, STACK, PLAY, PAUSE, GRID, GEAR, HEART, CHECK, RING, NEXT, PREV, INFO, PLUS, PHONE, CLOUD, MOVE, HOLD, SHUFFLE, NOTE }
+enum class Glyph { FRAME, PHOTO, MIX, STACK, PLAY, PAUSE, GRID, GEAR, HEART, CHECK, RING, NEXT, PREV, INFO, PLUS, PHONE, CLOUD, MOVE, HOLD, SHUFFLE, NOTE, MIC }
 
 @Composable
 fun GlyphIcon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, stroke: Dp = 1.6.dp) {
@@ -544,6 +545,11 @@ fun GlyphIcon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, stroke:
             Glyph.HEART -> { drawCircle(color, 0.19f * w, Offset(0.32f * w, 0.36f * h)); drawCircle(color, 0.19f * w, Offset(0.68f * w, 0.36f * h)); tri(0.14f, 0.46f, 0.86f, 0.46f, 0.5f, 0.88f) }
             Glyph.CHECK -> { l(0.16f, 0.54f, 0.4f, 0.78f); l(0.4f, 0.78f, 0.86f, 0.24f) }
             Glyph.RING -> drawCircle(color, 0.36f * w, style = line)
+            Glyph.MIC -> {
+                drawRoundRect(color, Offset(0.36f * w, 0.08f * h), Size(0.28f * w, 0.48f * h), CornerRadius(0.14f * w, 0.14f * w), style = line)
+                drawArc(color, 0f, 180f, false, Offset(0.22f * w, 0.24f * h), Size(0.56f * w, 0.5f * h), style = line)
+                l(0.5f, 0.74f, 0.5f, 0.9f); l(0.34f, 0.9f, 0.66f, 0.9f)
+            }
             Glyph.NOTE -> { drawCircle(color, 0.15f * w, Offset(0.36f * w, 0.74f * h)); l(0.51f, 0.74f, 0.51f, 0.16f); l(0.51f, 0.16f, 0.78f, 0.28f) }
             Glyph.NEXT -> { tri(0.16f, 0.16f, 0.16f, 0.84f, 0.7f, 0.5f); box(0.74f, 0.16f, 0.1f, 0.68f, true) }
             Glyph.PREV -> { tri(0.84f, 0.16f, 0.84f, 0.84f, 0.3f, 0.5f); box(0.16f, 0.16f, 0.1f, 0.68f, true) }

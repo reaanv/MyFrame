@@ -59,6 +59,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- The remote's voice button: this box's window manager sends it as a web-search start before any app
+                 sees the key. MyFrame answers it with its voice pill (see tools/voice-key.sh). -->
+            <intent-filter>
+                <action android:name="android.speech.action.WEB_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <!-- Optional Home-launcher registration. Disabled until the user turns it on in Settings. -->

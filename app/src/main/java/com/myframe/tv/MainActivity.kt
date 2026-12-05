@@ -86,8 +86,18 @@ class MainActivity : ComponentActivity() {
         }
         // Setup extras come from an adb launch. Apply them once, on a genuine start, never when the system recreates the activity.
         if (savedInstanceState == null) applySetupExtras(intent)
+        if (savedInstanceState == null && isVoiceButton(intent)) graph.pendingAsk.set(true)
         setContent { App() }
     }
+
+    /**
+     * This box's window manager turns the remote's voice button into a web-search start, before any app sees the key.
+     * MyFrame answers that start (see the manifest) and opens its voice pill.
+     */
+    private fun isVoiceButton(intent: android.content.Intent?) = intent?.action == "android.speech.action.WEB_SEARCH"
+
+    /** Key codes of the Back, OK and Delete presses the voice pill took on key-down and has not seen released. */
+    private val islandKeys = mutableSetOf<Int>()
 
     /**
      * The remote's microphone and search buttons open "Ask MyFrame" from any screen. Handled here, before Compose, so
@@ -97,6 +107,29 @@ class MainActivity : ComponentActivity() {
         if (event.keyCode in ASK_KEYS) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) graph.commands.tryEmit(RemoteCommand.Ask)
             return true
+        }
+        // While the voice pill is active it owns Back and OK: Back discards or closes it, OK stops and sends or tries again.
+        // A press that starts while the pill is active belongs to it until the key is released, even if the pill changes
+        // or closes in between, so half a press never reaches the screen underneath (F-8197b40e).
+        val island = com.myframe.tv.ui.AskIslandBus
+        val ok = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+            event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+        // The remote's delete key (the X on the right of Home) discards, the same as Back.
+        val back = event.keyCode == android.view.KeyEvent.KEYCODE_BACK ||
+            event.keyCode == android.view.KeyEvent.KEYCODE_DEL || event.keyCode == android.view.KeyEvent.KEYCODE_FORWARD_DEL
+        if (ok || back) {
+            when (event.action) {
+                android.view.KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0) { if (island.visible) islandKeys.add(event.keyCode) else islandKeys.remove(event.keyCode) }
+                    if (event.keyCode in islandKeys) return true
+                }
+                android.view.KeyEvent.ACTION_UP -> if (islandKeys.remove(event.keyCode)) {
+                    if (island.visible && !event.isCanceled) {
+                        if (back) island.closeRequests++ else if (island.acceptsOk) island.okRequests++
+                    }
+                    return true
+                }
+            }
         }
         return super.dispatchKeyEvent(event)
     }
@@ -110,6 +143,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         applySetupExtras(intent)
+        if (isVoiceButton(intent)) {
+            // The screens may not be listening yet (a restored activity), so the press is also kept for them.
+            graph.pendingAsk.set(true)
+            graph.commands.tryEmit(RemoteCommand.Ask)
+        }
     }
 
     /**
@@ -148,6 +186,8 @@ private fun App() {
     val settings by graph.settings.flow.collectAsState()
     val nav = remember { Nav(mutableStateListOf(Screen.Home)) }
     var ready by remember { mutableStateOf(false) }
+    // Goes up by one for each press of the remote's microphone button; the voice popup listens on each change.
+    var askTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         graph.repo.ensureSeeded()
@@ -167,10 +207,13 @@ private fun App() {
         ready = true
     }
     LaunchedEffect(Unit) {
+        // Started from cold by the voice button: open the voice pill now that commands are being heard.
+        if (graph.pendingAsk.getAndSet(false)) askTrigger++
         graph.commands.collect { command ->
             when (command) {
                 is RemoteCommand.Show -> nav.show(Screen.Viewer(command.presetId, nonce = System.nanoTime()))
-                RemoteCommand.Ask -> if (nav.stack.last() != Screen.Ask) nav.go(Screen.Ask)
+                // The full Ask page (from the Home tile) has its own Speak button; everywhere else the popup answers.
+                RemoteCommand.Ask -> { graph.pendingAsk.set(false); if (nav.stack.last() != Screen.Ask) askTrigger++ }
             }
         }
     }
@@ -185,6 +228,8 @@ private fun App() {
                 Crossfade(targetState = "${nav.stack.size}:$screen" to screen, animationSpec = tween(220), label = "screen") { (key, current) ->
                     holder.SaveableStateProvider(key) { ScreenContent(current, nav) }
                 }
+                // The notch rests at the top of every screen except a playing slideshow and the full Ask page.
+                com.myframe.tv.ui.AskIsland(askTrigger, idleVisible = screen !is Screen.Viewer && screen != Screen.Ask)
             }
         }
     }

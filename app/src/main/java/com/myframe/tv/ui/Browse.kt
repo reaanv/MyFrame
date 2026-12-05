@@ -123,6 +123,7 @@ fun HomeScreen() {
 
     val tiles = listOf(
         Tile("art", "Art Mode", "${playing.size} paintings, full screen.", Glyph.FRAME) { nav.go(Screen.Art) },
+        Tile("ask", "Ask MyFrame", "Say what you want, like \"show my photos\". Or press the microphone on the remote.", Glyph.MIC, "Ask") { nav.go(Screen.Ask) },
         Tile("photos", "My Photos", if (photos.isEmpty()) "Your own pictures. Add some from your phone to begin." else "${photos.size} ${if (photos.size == 1) "photograph" else "photographs"} from your own life.", Glyph.PHOTO, "Photos") { nav.go(Screen.Photos) },
         Tile("mixed", "Mixed Carousel", "Paintings and photographs together, in saved presets.", Glyph.MIX, "Mixed") { nav.go(Screen.Mixed) },
         Tile("collections", "Collections", "Albums and playlists you arrange yourself.", Glyph.STACK, "Albums") { nav.go(Screen.Collections) },

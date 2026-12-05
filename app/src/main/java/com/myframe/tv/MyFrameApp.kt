@@ -35,6 +35,8 @@ class Graph(val app: Application) {
     val repo: MediaRepository by lazy { MediaRepository(app, db, images).also { images.writeGate = it.storageGate } }
     val importer: MediaImporter by lazy { MediaImporter(app, repo, settings) }
     val commands = MutableSharedFlow<RemoteCommand>(extraBufferCapacity = 8)
+    /** The voice button started MyFrame from cold; the voice pill opens once the screens are ready. */
+    val pendingAsk = java.util.concurrent.atomic.AtomicBoolean(false)
     val upload: UploadController by lazy { UploadController(this) }
     val ask: com.myframe.tv.data.AskClient by lazy { com.myframe.tv.data.AskClient(app) }
     val artUpdater: com.myframe.tv.data.ArtUpdater by lazy { com.myframe.tv.data.ArtUpdater(app, repo, importer) { settings.value.artUpdates } }
