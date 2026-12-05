@@ -61,8 +61,8 @@ class AskClient(private val context: Context) {
         val key = prefs.getString(KEY, null)?.takeIf { it.isNotBlank() }
         // Ideas go to the AI when it is available, so the wish is rewritten clearly and judged; everything else local stays local.
         val classify = key != null && AssistantRouter.leaveToAi(q)
-        if (local != null && !classify && (local.target != AssistantTarget.IDEA || key == null)) return local
-        if (key == null) return AssistantAnswer(AssistantTarget.NONE, "I can help with things like \"show my photos\", \"start the paintings\" or \"open YouTube\".")
+        if (local != null && key != null && !classify && local.target != AssistantTarget.IDEA) return local
+        if (key == null) return AssistantRouter.withoutAi(q) ?: AssistantAnswer(AssistantTarget.NONE, "I can help with things like \"show my photos\", \"start the paintings\" or \"open YouTube\".")
         for (model in MODELS) {
             val answer = withContext(Dispatchers.IO) { runCatching { call(model, key, q) }.getOrNull() } ?: continue
             // A wish stays an idea whatever the AI answers: a suggested screen is only offered, after confirmation (F-74eda5a5).
@@ -74,7 +74,7 @@ class AskClient(private val context: Context) {
             }
             return answer
         }
-        return local ?: AssistantAnswer(AssistantTarget.NONE, "I can't reach the internet helper right now. Try \"show my photos\" or \"start the paintings\".")
+        return AssistantRouter.withoutAi(q) ?: AssistantAnswer(AssistantTarget.NONE, "I can't reach the internet helper right now. Try \"show my photos\" or \"start the paintings\".")
     }
 
     private fun call(model: String, key: String, question: String): AssistantAnswer? {
@@ -90,8 +90,9 @@ class AskClient(private val context: Context) {
         val c = URL(ENDPOINT).openConnection() as HttpURLConnection
         try {
             c.requestMethod = "POST"
-            c.connectTimeout = 6_000
-            c.readTimeout = 12_000
+            // Short enough that both models fit inside the voice pill's 20 second wait.
+            c.connectTimeout = 4_000
+            c.readTimeout = 5_000
             c.doOutput = true
             c.setRequestProperty("Authorization", "Bearer $key")
             c.setRequestProperty("Content-Type", "application/json")
